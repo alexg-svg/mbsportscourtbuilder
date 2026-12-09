@@ -39,7 +39,7 @@ npm run render:og         # public/og-image.jpg
 | `CUSTOMER_CONFIRMATION` | no | Set to `off` to stop the "We received your design" email to customers |
 | `LEAD_WEBHOOK_URL` | no | HTTPS URL that receives each lead as JSON (for example a Zapier "Catch Hook" that adds a row to Google Sheets or a CRM) |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | no | Upstash / Vercel KV store for rate limits shared across server instances (`UPSTASH_REDIS_REST_URL` / `_TOKEN` also work). Without it, limits are per instance |
-| `SITE_URL` | no | Public address, e.g. `https://design.mbsportsbuilders.com`. Used for link previews, canonical links and the sitemap. Defaults to Vercel's production domain |
+| `SITE_URL` | no | Public address used for link previews, canonical links and the sitemap. Defaults to `https://app.mbsportsbuilders.com` |
 
 ## Search landing pages
 
@@ -47,7 +47,7 @@ Each sport has a static landing page (e.g. `/pickleball-court-designer`) plus a 
 
 Page pictures in `public/sports` are rendered by `npm run render:showcase`; re-run it after changing a page's `hero` design or the 3D look.
 
-After moving to a custom domain, set `SITE_URL` to it, verify the domain in Google Search Console and submit `<SITE_URL>/sitemap.xml`.
+The builder lives at `app.mbsportsbuilders.com`. Verify that subdomain as its own property in Google Search Console and submit `https://app.mbsportsbuilders.com/sitemap.xml`.
 
 ## Keeping lists in sync
 

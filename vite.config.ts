@@ -4,13 +4,10 @@ import react from '@vitejs/plugin-react'
 import { builderJsonLd, hubPageHtml, robotsTxt, sitemapXml, sportPageHtml } from './src/seo/pageHtml'
 import { HUB_SLUG, SPORT_PAGES } from './src/seo/sportPages'
 
-// Link-preview tags need absolute URLs. Use SITE_URL if set, otherwise the
-// production domain Vercel provides at build time; fall back to relative
-// paths for local builds.
-const siteUrl = (
-  process.env.SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')
-).replace(/\/$/, '')
+// The public address, for link previews, canonical links and the sitemap.
+// Every build (previews included) points at the live domain so search
+// engines only index that one; SITE_URL overrides it.
+const siteUrl = (process.env.SITE_URL || 'https://app.mbsportsbuilders.com').replace(/\/$/, '')
 
 const siteUrlPlugin = (): Plugin => ({
   name: 'site-url',

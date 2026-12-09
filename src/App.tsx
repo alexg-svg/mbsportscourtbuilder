@@ -39,6 +39,17 @@ const initialConfig: CourtConfig = {
   customDimensions:    false,
 };
 
+const configForSport = (type: CourtType): CourtConfig => ({
+  ...initialConfig, type,
+  dimensions: getDefaultDimensions(type, initialConfig.propertyType),
+  colors:     DEFAULT_COLORS[type],
+});
+
+function sportFromUrl(): CourtType | null {
+  const s = new URLSearchParams(location.search).get('sport');
+  return s && Object.prototype.hasOwnProperty.call(COURT_LABELS, s) ? (s as CourtType) : null;
+}
+
 const TOTAL_STEPS = 6;
 
 const STEP_NAMES: Record<number, string> = {
@@ -52,19 +63,24 @@ export default function App() {
   );
   // A shared design link (#d=…) opens straight onto the Colors step
   const [sharedDesign] = useState(() => readSharedDesign());
+  // A sport landing page links here with ?sport=<type>: start with it chosen
+  const [landingSport] = useState(() => (sharedDesign ? null : sportFromUrl()));
   const [step, setStep]           = useState(sharedDesign ? 3 : 0);
   const [direction, setDirection] = useState<'forward' | 'back'>('forward');
-  const [config, setConfig]       = useState<CourtConfig>(sharedDesign ?? initialConfig);
+  const [config, setConfig]       = useState<CourtConfig>(
+    sharedDesign ?? (landingSport ? configForSport(landingSport) : initialConfig),
+  );
   const [linkCopied, setLinkCopied] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
     if (sharedDesign) trackEvent('shared_design_opened', { court_type: sharedDesign.type });
-  }, [sharedDesign]);
+    if (landingSport) trackEvent('landing_page_start', { court_type: landingSport });
+  }, [sharedDesign, landingSport]);
 
   // Autosave: an unfinished design is kept in this browser and offered back
   // on the next visit. A shared link takes priority over a saved draft.
-  const [draft, setDraft] = useState(() => (sharedDesign ? null : loadDraft()));
+  const [draft, setDraft] = useState(() => (sharedDesign || landingSport ? null : loadDraft()));
   useEffect(() => {
     if (step === 0 || step < 0 || draft) return;
     const t = setTimeout(() => saveDraft(config, step), 400);
@@ -323,7 +339,9 @@ export default function App() {
         <div className="hidden sm:flex items-center gap-4 text-xs">
           <span className="text-pink-700 dark:text-pink-300 font-semibold">mbsportsbuilders.com</span>
           <span className="text-theme-faint">·</span>
-          <span className="text-theme-muted">12 court types · Residential &amp; Commercial</span>
+          <a href="/court-designs" className="text-theme-muted hover:text-theme-primary underline-offset-2 hover:underline">12 court types</a>
+          <span className="text-theme-faint">·</span>
+          <span className="text-theme-muted">Residential &amp; Commercial</span>
         </div>
         {step >= 0 && (
           <button

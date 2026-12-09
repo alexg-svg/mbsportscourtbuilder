@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useId, useLayoutEffect, useRef, forwardRef } from 'react';
 import type { CourtConfig } from '../../types/court';
-import { logoPlacement, logoBox } from '../../utils/courtData';
+import {
+  logoPlacement, logoBox, threePointLine, tennisLayout, pickleballLayout, multiSportPickleball,
+  badmintonLayout, attackLineDist, futsalLayout, handballLayout, hockeyLayout, shuffleboardScale,
+} from '../../utils/courtData';
 
 interface Props {
   config: CourtConfig;
@@ -74,6 +77,11 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   const finishId = `surface-finish-${uid}`;
   const lawnId = `lawn-${uid}`;
   const revealId = `reveal-${uid}`;
+  // Markings are clipped to the court so they never spill onto the border on
+  // small custom sizes (the inline hockey rink has rounded corners)
+  const courtClipId = `court-${uid}`;
+  const clip = `url(#${courtClipId})`;
+  const rinkR = Math.min(cW, 28) * 0.5;
 
   // When the sport changes, sweep the new court in from left to right. The
   // clip rect's base width is the full court, so a serialized copy (email/PDF
@@ -97,11 +105,8 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       case 'basketball': {
         const keyW    = 16;
         const keyLen  = 19;
-        const basketX = 5.25;
-        const r3pt    = 23.75;
-        const corner22 = 22;
+        const { basketX, r: r3pt, corner, breakX } = threePointLine(cW);
         const ftY     = cW / 2;
-        const arcBreakX = basketX + Math.sqrt(r3pt * r3pt - corner22 * corner22);
         return [
           {
             id: 'key', title: 'Paint (Key Area)',
@@ -117,13 +122,13 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
           },
           {
             id: '3pt', title: 'Three-Point Arc',
-            svgX: px(basketX + r3pt * 0.55), svgY: py(ftY - corner22 * 0.55),
+            svgX: px(basketX + r3pt * 0.55), svgY: py(ftY - corner * 0.55),
             lines: ['23.75 ft radius from basket', '22 ft straight at the corners'],
             tipDir: 'right',
           },
           {
             id: 'arc-break', title: 'Corner Three',
-            svgX: px(arcBreakX * 0.6), svgY: py((cW - corner22 * 2) / 2 + 2.5),
+            svgX: px(breakX * 0.6), svgY: py(ftY - corner + 2.5),
             lines: ['Straight segment at 22 ft', 'Shortest three-point shot'],
             tipDir: 'right',
           },
@@ -137,32 +142,30 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       }
 
       case 'tennis': {
-        const singlesW = 27;
-        const sOff     = (cW - singlesW) / 2;
-        const svcLen   = (cL - 42) / 2;
+        const { offX, offY, singlesW, sOff, svc } = tennisLayout(cL, cW);
         const halfW    = cW / 2;
         return [
           {
             id: 'net', title: 'Net',
-            svgX: px(cL / 2), svgY: py(sOff * 0.45),
+            svgX: px(cL / 2), svgY: py(offY + (sOff - offY) * 0.45),
             lines: ['3 ft high at center', '3.5 ft high at the posts'],
             tipDir: 'left',
           },
           {
             id: 'svc-box', title: 'Service Box',
-            svgX: px(svcLen / 2), svgY: py(sOff + singlesW * 0.25),
+            svgX: px(cL / 2 - svc / 2), svgY: py(sOff + singlesW * 0.25),
             lines: ['Serve must land here', '21 ft from the net'],
             tipDir: 'right',
           },
           {
             id: 'alley', title: 'Doubles Alley',
-            svgX: px(cL * 0.22), svgY: py(sOff * 0.4),
+            svgX: px(offX + (cL / 2 - offX) * 0.44), svgY: py(offY + (sOff - offY) * 0.4),
             lines: ['4.5 ft wide side strip', 'Active in doubles play only'],
             tipDir: 'right',
           },
           {
             id: 'baseline', title: 'Baseline',
-            svgX: px(4), svgY: py(halfW),
+            svgX: px(offX + 4), svgY: py(halfW - singlesW * 0.25),
             lines: ['Back court boundary', '39 ft from the net'],
             tipDir: 'right',
           },
@@ -170,34 +173,30 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       }
 
       case 'pickleball': {
-        const playW = Math.min(cW, 20);
-        const playL = Math.min(cL, 44);
-        const offX  = (cL - playL) / 2;
-        const offY  = (cW - playW) / 2;
-        const nvz   = 7;
-        const netX  = playL / 2;
+        const { playL, playW, offX, offY, nvz } = pickleballLayout(cL, cW);
+        const netX  = cL / 2;
         return [
           {
             id: 'kitchen', title: 'Kitchen (NVZ)',
-            svgX: px(offX + nvz * 0.42), svgY: py(offY + playW * 0.28),
+            svgX: px(netX - nvz * 0.5), svgY: py(offY + playW * 0.28),
             lines: ['7 ft no-volley zone from net', 'Must let ball bounce here'],
             tipDir: 'right',
           },
           {
             id: 'net', title: 'Net',
-            svgX: px(offX + netX), svgY: py(offY + playW * 0.15),
+            svgX: px(netX), svgY: py(offY + playW * 0.15),
             lines: ['34 in high at center', '36 in high at the posts'],
             tipDir: 'left',
           },
           {
             id: 'service', title: 'Service Area',
-            svgX: px(offX + nvz + (playL / 2 - nvz) * 0.45), svgY: py(offY + playW * 0.78),
+            svgX: px(offX + (playL / 2 - nvz) * 0.45), svgY: py(offY + playW * 0.78),
             lines: ['Serve cross-court diagonally', 'Ball must clear the kitchen'],
             tipDir: 'right',
           },
           {
             id: 'centerline', title: 'Center Line',
-            svgX: px(offX + playL * 0.72), svgY: py(offY + playW * 0.5),
+            svgX: px(offX + playL * 0.85), svgY: py(offY + playW * 0.5),
             lines: ['Splits each half lengthwise', 'Determines service box sides'],
             tipDir: 'left',
           },
@@ -207,9 +206,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       case 'multi-sport': {
         const keyLen  = 19;
         const keyW    = 16;
-        const pklLen  = 44;
-        const pklX1   = Math.max(2, (cL / 2 - pklLen) / 2);
-        const pklY    = (cW - 20) / 2;
+        const pkl     = multiSportPickleball(cL, cW);
         return [
           {
             id: 'bball-key', title: 'Basketball Key',
@@ -219,8 +216,8 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
           },
           {
             id: 'pkl-court', title: 'Pickleball Courts',
-            svgX: px(pklX1 + pklLen * 0.5), svgY: py(pklY + 2),
-            lines: ['20×44 ft USAPA standard', '2 courts overlaid in yellow'],
+            svgX: px(pkl.xs[0] + pkl.len * 0.3), svgY: py(pkl.y + 2),
+            lines: ['20×44 ft USAPA standard', `${pkl.xs.length === 2 ? '2 courts' : '1 court'} overlaid in yellow`],
             tipDir: 'right',
           },
           {
@@ -236,7 +233,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         return [
           { id: 'net', title: 'Net', svgX: px(midX), svgY: py(cW * 0.15), tipDir: 'left',
             lines: ['7 ft 11⅝ in high for men', '7 ft 4⅛ in for women'] },
-          { id: 'attack', title: 'Attack Line', svgX: px(midX - 10), svgY: py(midY + cW * 0.2), tipDir: 'right',
+          { id: 'attack', title: 'Attack Line', svgX: px(midX - attackLineDist(cL)), svgY: py(midY + cW * 0.2), tipDir: 'right',
             lines: ['10 ft (3 m) from the net', 'Back-row hitters stay behind it'] },
           { id: 'endline', title: 'End Line', svgX: px(2), svgY: py(midY), tipDir: 'right',
             lines: ['Serve from behind this line', '30 ft from the net'] },
@@ -244,27 +241,25 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       }
 
       case 'badminton': {
-        const singlesW = 17;
-        const isSingles = cW <= singlesW;
-        const sOff = isSingles ? 0 : (cW - singlesW) / 2;
-        const svcLen = (cL - 13) / 2;
+        const { offX, offY, doubles, singlesW, sOff, shortSvc } = badmintonLayout(cL, cW);
         const spots: HotspotDef[] = [
           { id: 'net', title: 'Net', svgX: px(cL / 2), svgY: py(cW * 0.5), tipDir: 'left',
             lines: ['5 ft high at center', '5 ft 1 in at the posts'] },
-          { id: 'short-svc', title: 'Short Service Line', svgX: px(svcLen), svgY: py(sOff + singlesW * 0.3), tipDir: 'right',
+          { id: 'short-svc', title: 'Short Service Line', svgX: px(cL / 2 - shortSvc), svgY: py(sOff + singlesW * 0.3), tipDir: 'right',
             lines: ['6.5 ft from the net', 'Serves must land past it'] },
         ];
-        if (!isSingles) spots.push({ id: 'alley', title: 'Doubles Alley', svgX: px(cL * 0.22), svgY: py(sOff / 2), tipDir: 'right',
+        if (doubles) spots.push({ id: 'alley', title: 'Doubles Alley', svgX: px(offX + (cL / 2 - offX) * 0.44), svgY: py((offY + sOff) / 2), tipDir: 'right',
           lines: ['1.5 ft strip on each side', 'In play for doubles only'] });
         return spots;
       }
 
       case 'futsal': {
         const midX = cL / 2, midY = cW / 2;
+        const { penR } = futsalLayout(cL, cW);
         return [
-          { id: 'penalty', title: 'Penalty Area', svgX: px(13 * 0.55), svgY: py(midY - 6), tipDir: 'right',
+          { id: 'penalty', title: 'Penalty Area', svgX: px(penR * 0.55), svgY: py(midY - 6), tipDir: 'right',
             lines: ['Goalkeeper may handle the ball', 'Fouls here give a penalty kick'] },
-          { id: 'center', title: 'Center Circle', svgX: px(midX), svgY: py(midY - 9), tipDir: 'left',
+          { id: 'center', title: 'Center Circle', svgX: px(midX), svgY: py(midY - futsalLayout(cL, cW).centerR), tipDir: 'left',
             lines: ['10 ft (3 m) radius', 'Kick-off from the center mark'] },
           { id: 'goal', title: 'Goal', svgX: px(cL - 1), svgY: py(midY + 7), tipDir: 'left',
             lines: ['10 × 6.5 ft (3 × 2 m)', 'Smaller than outdoor soccer'] },
@@ -273,22 +268,24 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
 
       case 'inline-hockey': {
         const midX = cL / 2, midY = cW / 2;
+        const { goalLineX, centerR } = hockeyLayout(cL, cW);
         return [
-          { id: 'goal-line', title: 'Goal Line', svgX: px(11), svgY: py(cW * 0.22), tipDir: 'right',
+          { id: 'goal-line', title: 'Goal Line', svgX: px(goalLineX), svgY: py(cW * 0.22), tipDir: 'right',
             lines: ['11 ft from the end boards', 'Puck must fully cross to score'] },
-          { id: 'center', title: 'Center Face-off', svgX: px(midX), svgY: py(midY - 12), tipDir: 'left',
+          { id: 'center', title: 'Center Face-off', svgX: px(midX), svgY: py(midY - centerR), tipDir: 'left',
             lines: ['Face-off starts each period', 'and restarts after goals'] },
-          { id: 'crease', title: 'Goal Crease', svgX: px(cL - 14), svgY: py(midY), tipDir: 'left',
+          { id: 'crease', title: 'Goal Crease', svgX: px(cL - goalLineX - 3), svgY: py(midY), tipDir: 'left',
             lines: ["Goalie's protected area", 'In front of each goal'] },
         ];
       }
 
       case 'handball': {
         const midX = cL / 2, midY = cW / 2;
+        const { goalAreaR, freeThrowR } = handballLayout(cL, cW);
         return [
-          { id: 'goal-area', title: 'Goal Area (6 m)', svgX: px(19.7), svgY: py(midY - 3), tipDir: 'right',
+          { id: 'goal-area', title: 'Goal Area (6 m)', svgX: px(goalAreaR), svgY: py(midY - 3), tipDir: 'right',
             lines: ['19.7 ft (6 m) from the goal', 'Only the goalkeeper may enter'] },
-          { id: 'free-throw', title: 'Free-Throw Line (9 m)', svgX: px(29.5), svgY: py(midY + 3), tipDir: 'right',
+          { id: 'free-throw', title: 'Free-Throw Line (9 m)', svgX: px(freeThrowR), svgY: py(midY + 3), tipDir: 'right',
             lines: ['Dashed line 29.5 ft out', 'Free throws are taken from here'] },
           { id: 'center', title: 'Center Line', svgX: px(midX), svgY: py(cW * 0.2), tipDir: 'left',
             lines: ['Throw-off starts play', 'and restarts after each goal'] },
@@ -309,7 +306,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
 
       case 'shuffleboard':
         return [
-          { id: 'scoring', title: 'Scoring Triangle', svgX: px(9.5), svgY: py(cW / 2), tipDir: 'right',
+          { id: 'scoring', title: 'Scoring Triangle', svgX: px(9.5 * shuffleboardScale(cL)), svgY: py(cW / 2), tipDir: 'right',
             lines: ['Zones score 10, 8 and 7', 'Discs must sit fully inside'] },
           { id: 'dead-zone', title: 'Dead Zone', svgX: px(cL / 2), svgY: py(cW / 2), tipDir: 'left',
             lines: ['Center 10 ft of the court', 'Discs stopping here are removed'] },
@@ -421,12 +418,21 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   );
 
   // ─── LIGHTING POLES ───────────────────────────────────────────────────────
+  // Poles go on the LONG sides (sidelines = top/bottom in SVG coordinates)
+  const poleFracs: number[] = hasAcc('lighting-2-pole') ? [0.5]
+    : hasAcc('lighting-4-pole')  ? [0.25, 0.75]
+    : hasAcc('lighting-6-pole')  ? [0.15, 0.5, 0.85]
+    : [];
+  // Middle of the widest gap between poles along a side, for labels
+  const clearOfPoles = (() => {
+    const e = [0, ...poleFracs, 1];
+    let best = 0;
+    for (let i = 1; i < e.length - 1; i++) if (e[i + 1] - e[i] > e[best + 1] - e[best]) best = i;
+    return (e[best] + e[best + 1]) / 2;
+  })();
+
   const renderLighting = () => {
-    // Poles go on the LONG sides (sidelines = top/bottom in SVG coordinates)
-    const fracs: number[] = hasAcc('lighting-2-pole') ? [0.5]
-      : hasAcc('lighting-4-pole')  ? [0.25, 0.75]
-      : hasAcc('lighting-6-pole')  ? [0.15, 0.5, 0.85]
-      : [];
+    const fracs = poleFracs;
     if (!fracs.length) return null;
 
     const ty = oy - 5;            // base of top-side poles (just above court)
@@ -452,7 +458,8 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
       <g>
         {fracs.map((f, i) => renderPole(ox + svgCW * f, ty, true,  `tp-${i}`))}
         {fracs.map((f, i) => renderPole(ox + svgCW * f, by, false, `bp-${i}`))}
-        {accLabel(ox + svgCW * fracs[0], by + 18, '⚡ Lighting')}
+        {/* Beside the last top pole's lamp, clear of the benches and fence label */}
+        {accLabel(ox + svgCW * fracs[fracs.length - 1] + 14, ty - 26, '⚡ Lighting', 'start')}
       </g>
     );
   };
@@ -477,7 +484,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         {corners.map(([cx, cy], i) => (
           <circle key={i} cx={cx} cy={cy} r={4} fill={isVinyl ? '#CBD5E1' : '#6B7280'} />
         ))}
-        {accLabel(fX + fW / 2, fY - 7,
+        {accLabel(ox + svgCW * clearOfPoles, fY - 7,
           hasWind ? '🌬 Fence + Windscreen' : isVinyl ? '▪ Vinyl Fence' : '⬡ Chain-Link Fence')}
       </g>
     );
@@ -488,7 +495,8 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
     if (!hasAcc('bench-2') && !hasAcc('bench-4')) return null;
     const count = hasAcc('bench-4') ? 4 : 2;
     const bW   = Math.max(32, svgCW * 0.11);
-    const frac = count === 2 ? [0.3, 0.7] : [0.15, 0.38, 0.62, 0.85];
+    // Spaced to fall between the light poles on the same side
+    const frac = count === 2 ? [0.36, 0.64] : [0.075, 0.375, 0.625, 0.925];
     const by   = oy + svgCH + 10;
     return (
       <g>
@@ -506,7 +514,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
             </g>
           );
         })}
-        {accLabel(ox + svgCW / 2, by + 27, `🪑 ${count} Benches`)}
+        {accLabel(ox + svgCW * clearOfPoles, by + 27, `🪑 ${count} Benches`)}
       </g>
     );
   };
@@ -563,102 +571,105 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
     );
   };
 
-  // ─── BASKETBALL ───────────────────────────────────────────────────────────
-  const renderBasketball = () => {
-    const keyW     = 16;
-    const keyLen   = 19;
-    const ftY      = cW / 2;
-    const basketX  = 5.25;
-    const r3pt     = 23.75;
-    const corner22 = 22;
-    const arcBreakX = basketX + Math.sqrt(r3pt * r3pt - corner22 * corner22);
-    const half     = cL < 60; // half-court: only draw one end
+  // ─── NET POSTS ────────────────────────────────────────────────────────────
+  // A post just outside each end of a net at x, labelled beside the top post
+  const netPosts = (x: number, yTop: number, yBot: number, label: string, h = 12, r = 5) => (<>
+    <rect x={px(x) - 3} y={py(yTop) - h} width={6} height={h} fill="#6B7280" rx={2} />
+    <rect x={px(x) - 3} y={py(yBot)} width={6} height={h} fill="#6B7280" rx={2} />
+    <circle cx={px(x)} cy={py(yTop) - h} r={r} fill="#94A3B8" />
+    <circle cx={px(x)} cy={py(yBot) + h} r={r} fill="#94A3B8" />
+    {accLabel(px(x) + r + 4, py(yTop) - h + 3, label, 'start')}
+  </>);
+
+  // Dashed net line across the court at x
+  const netLine = (x: number, y1: number, y2: number, color = colors.lines, w = 0.15, dash = [0.5, 0.3]) => (
+    <line {...lp(x, y1, x, y2)} stroke={color} strokeWidth={Math.max(2, scale * w)}
+      strokeDasharray={`${scale * dash[0]} ${scale * dash[1]}`} />
+  );
+
+  // ─── BASKETBALL LINES ─────────────────────────────────────────────────────
+  // Shared by the basketball and multi-sport courts. Half courts (under 60 ft)
+  // only mark the left end.
+  const basketballMarkings = (keyFill: string, keyOpacity: number, half: boolean) => {
+    const keyW = 16;
+    const keyLen = 19;
+    const ftY = cW / 2;
+    const { basketX, r: r3pt, corner, breakX } = threePointLine(cW);
+    const ends = half ? [false] : [false, true];
+    // Backboard half-width in px (3 ft, kept visible but inside a narrow court)
+    const bbHalf = Math.min(Math.max(6, 3 * scale), cW * scale * 0.3);
+    // Mirror an x position to the right-hand end
+    const ex = (x: number, far: boolean) => (far ? cL - x : x);
 
     return (
-      <g>
-        {/* Surface */}
-        <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
-        {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
+      <>
+        <g clipPath={clip}>
+          {/* Key / paint areas */}
+          {ends.map((far) => (
+            <rect key={`paint-${far}`} {...rp(far ? cL - keyLen : 0, (cW - keyW) / 2, keyLen, keyW)} fill={keyFill} opacity={keyOpacity} />
+          ))}
 
-        {/* Key / paint areas */}
-        <rect {...rp(0, (cW - keyW) / 2, keyLen, keyW)} fill={colors.keyArea ?? colors.border} opacity={0.55} />
-        {!half && <rect {...rp(cL - keyLen, (cW - keyW) / 2, keyLen, keyW)} fill={colors.keyArea ?? colors.border} opacity={0.55} />}
+          {/* Center line + circle (full court only) */}
+          {!half && (
+            <>
+              <line {...lp(cL / 2, 0, cL / 2, cW)} {...ls} />
+              <circle cx={px(cL / 2)} cy={py(ftY)} r={6 * scale} fill="none" {...ls} />
+            </>
+          )}
+
+          {ends.map((far) => (
+            <g key={`end-${far}`}>
+              {/* Key outline and free throw circle */}
+              <rect {...rp(far ? cL - keyLen : 0, (cW - keyW) / 2, keyLen, keyW)} fill="none" {...ls} />
+              <circle cx={px(ex(keyLen, far))} cy={py(ftY)} r={6 * scale} fill="none" {...ls} />
+
+              {/* Three-point line: corner lines meeting the arc around the basket */}
+              <line {...lp(ex(0, far), ftY - corner, ex(breakX, far), ftY - corner)} {...ls} />
+              <line {...lp(ex(0, far), ftY + corner, ex(breakX, far), ftY + corner)} {...ls} />
+              <path fill="none" {...ls}
+                d={`M ${px(ex(breakX, far))} ${py(ftY - corner)} A ${r3pt * scale} ${r3pt * scale} 0 0 ${far ? 0 : 1} ${px(ex(breakX, far))} ${py(ftY + corner)}`} />
+
+              {/* Restricted area: 4 ft arc round the basket, straight back to the backboard */}
+              <path fill="none" {...ls}
+                d={`M ${px(ex(4, far))} ${py(ftY - 4)} L ${px(ex(basketX, far))} ${py(ftY - 4)}`
+                  + ` A ${4 * scale} ${4 * scale} 0 0 ${far ? 0 : 1} ${px(ex(basketX, far))} ${py(ftY + 4)} L ${px(ex(4, far))} ${py(ftY + 4)}`} />
+            </g>
+          ))}
+        </g>
 
         {/* Boundary */}
         <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
 
-        {/* Center line + circle (full court only) */}
-        {!half && (
-          <>
-            <line {...lp(cL / 2, 0, cL / 2, cW)} {...ls} />
-            <circle cx={px(cL / 2)} cy={py(ftY)} r={6 * scale} fill="none" {...ls} />
-          </>
-        )}
-
-        {/* Key outlines */}
-        <rect {...rp(0, (cW - keyW) / 2, keyLen, keyW)} fill="none" {...ls} />
-        {!half && <rect {...rp(cL - keyLen, (cW - keyW) / 2, keyLen, keyW)} fill="none" {...ls} />}
-
-        {/* Free throw circles */}
-        <circle cx={px(keyLen)} cy={py(ftY)} r={6 * scale} fill="none" {...ls} />
-        {!half && <circle cx={px(cL - keyLen)} cy={py(ftY)} r={6 * scale} fill="none" {...ls} />}
-
-        {/* Three-point: left end */}
-        <line {...lp(0, (cW - corner22 * 2) / 2, arcBreakX, (cW - corner22 * 2) / 2)} {...ls} />
-        <line {...lp(0, (cW + corner22 * 2) / 2, arcBreakX, (cW + corner22 * 2) / 2)} {...ls} />
-        <path fill="none" {...ls}
-          d={[
-            `M ${px(arcBreakX)} ${py((cW - corner22 * 2) / 2)}`,
-            `A ${r3pt * scale} ${r3pt * scale} 0 0 1`,
-            `${px(arcBreakX)} ${py((cW + corner22 * 2) / 2)}`,
-          ].join(' ')}
-        />
-
-        {/* Three-point: right end (full court only) */}
-        {!half && (
-          <>
-            <line {...lp(cL, (cW - corner22 * 2) / 2, cL - arcBreakX, (cW - corner22 * 2) / 2)} {...ls} />
-            <line {...lp(cL, (cW + corner22 * 2) / 2, cL - arcBreakX, (cW + corner22 * 2) / 2)} {...ls} />
-            <path fill="none" {...ls}
-              d={[
-                `M ${px(cL - arcBreakX)} ${py((cW - corner22 * 2) / 2)}`,
-                `A ${r3pt * scale} ${r3pt * scale} 0 0 0`,
-                `${px(cL - arcBreakX)} ${py((cW + corner22 * 2) / 2)}`,
-              ].join(' ')}
-            />
-          </>
-        )}
-
-        {/* Restricted area arcs */}
-        <path fill="none" {...ls}
-          d={`M ${px(basketX)} ${py(ftY - 4)} A ${4 * scale} ${4 * scale} 0 0 1 ${px(basketX)} ${py(ftY + 4)}`} />
-        {!half && (
-          <path fill="none" {...ls}
-            d={`M ${px(cL - basketX)} ${py(ftY - 4)} A ${4 * scale} ${4 * scale} 0 0 0 ${px(cL - basketX)} ${py(ftY + 4)}`} />
-        )}
-
-        {/* Hoops */}
-        {(hasAcc('basketball-hoop-single') || hasAcc('basketball-hoop-double')) && (<>
-          <rect x={px(basketX) - 8} y={py(ftY) - 3} width={16} height={10} fill="white" opacity={0.85} rx={1} />
-          <circle cx={px(basketX)} cy={py(ftY)} r={Math.max(4, 1.4 * scale)} fill="none" stroke="#F97316" strokeWidth={3} />
-          {accLabel(px(basketX), py(ftY) - 10, 'Hoop')}
-        </>)}
-        {hasAcc('basketball-hoop-double') && !half && (<>
-          <rect x={px(cL - basketX) - 8} y={py(ftY) - 3} width={16} height={10} fill="white" opacity={0.85} rx={1} />
-          <circle cx={px(cL - basketX)} cy={py(ftY)} r={Math.max(4, 1.4 * scale)} fill="none" stroke="#F97316" strokeWidth={3} />
-          {accLabel(px(cL - basketX), py(ftY) - 10, 'Hoop')}
-        </>)}
-      </g>
+        {/* Hoops: 6 ft backboard 4 ft in from the baseline, 18 in rim centred 5.25 ft in */}
+        {ends.filter((far) => hasAcc('basketball-hoop-double') || (!far && hasAcc('basketball-hoop-single'))).map((far) => (
+          <g key={`hoop-${far}`}>
+            <line {...lp(ex(4, far), ftY, ex(basketX - 0.75, far), ftY)} stroke="#F97316" strokeWidth={2} />
+            <rect x={px(ex(4, far)) - Math.max(1.5, scale * 0.12)} y={py(ftY) - bbHalf}
+              width={Math.max(3, scale * 0.24)} height={bbHalf * 2} fill="white" opacity={0.9} rx={1} />
+            <circle cx={px(ex(basketX, far))} cy={py(ftY)} r={Math.max(3, 0.75 * scale)} fill="none" stroke="#F97316" strokeWidth={2.5} />
+            {accLabel(px(ex(basketX, far)), Math.max(oy - 4, Math.min(py(ftY) - 10, py(ftY - 4) - 5)), 'Hoop')}
+          </g>
+        ))}
+      </>
     );
   };
 
+  // ─── BASKETBALL ───────────────────────────────────────────────────────────
+  const renderBasketball = () => (
+    <g>
+      {/* Surface */}
+      <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
+      {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
+      {basketballMarkings(colors.keyArea ?? colors.border, 0.55, cL < 60)}
+    </g>
+  );
+
   // ─── TENNIS ───────────────────────────────────────────────────────────────
   const renderTennis = () => {
-    const singlesW  = 27;
-    const sOff      = (cW - singlesW) / 2;
-    const svcLen    = (cL - 42) / 2;
-    const netX      = cL / 2;
-    const halfW     = cW / 2;
+    const { playL, playW, offX, offY, singlesW, sOff, svc } = tennisLayout(cL, cW);
+    const netX  = cL / 2;
+    const halfW = cW / 2;
+    const tint  = colors.serviceBox ?? colors.surface;
 
     return (
       <g>
@@ -666,49 +677,37 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
 
-        {/* Service box tints */}
-        <rect {...rp(0,        sOff,            svcLen, singlesW / 2)} fill={colors.serviceBox ?? colors.surface} opacity={0.8} />
-        <rect {...rp(0,        sOff + singlesW / 2, svcLen, singlesW / 2)} fill={colors.serviceBox ?? colors.surface} opacity={0.65} />
-        <rect {...rp(cL - svcLen, sOff,            svcLen, singlesW / 2)} fill={colors.serviceBox ?? colors.surface} opacity={0.65} />
-        <rect {...rp(cL - svcLen, sOff + singlesW / 2, svcLen, singlesW / 2)} fill={colors.serviceBox ?? colors.surface} opacity={0.8} />
+        {/* Service box tints (between the service lines and the net) */}
+        <rect {...rp(netX - svc, sOff,                svc, singlesW / 2)} fill={tint} opacity={0.8} />
+        <rect {...rp(netX - svc, sOff + singlesW / 2, svc, singlesW / 2)} fill={tint} opacity={0.65} />
+        <rect {...rp(netX,       sOff,                svc, singlesW / 2)} fill={tint} opacity={0.65} />
+        <rect {...rp(netX,       sOff + singlesW / 2, svc, singlesW / 2)} fill={tint} opacity={0.8} />
 
-        {/* Doubles sidelines */}
-        <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
+        {/* Doubles sidelines and baselines */}
+        <rect {...rp(offX, offY, playL, playW)} fill="none" {...ls} />
         {/* Singles sidelines */}
-        <line {...lp(0, sOff, cL, sOff)} {...ls} />
-        <line {...lp(0, sOff + singlesW, cL, sOff + singlesW)} {...ls} />
+        <line {...lp(offX, sOff, offX + playL, sOff)} {...ls} />
+        <line {...lp(offX, sOff + singlesW, offX + playL, sOff + singlesW)} {...ls} />
         {/* Service lines */}
-        <line {...lp(svcLen, sOff, svcLen, sOff + singlesW)} {...ls} />
-        <line {...lp(cL - svcLen, sOff, cL - svcLen, sOff + singlesW)} {...ls} />
+        <line {...lp(netX - svc, sOff, netX - svc, sOff + singlesW)} {...ls} />
+        <line {...lp(netX + svc, sOff, netX + svc, sOff + singlesW)} {...ls} />
         {/* Center service line */}
-        <line {...lp(svcLen, halfW, cL - svcLen, halfW)} {...ls} />
+        <line {...lp(netX - svc, halfW, netX + svc, halfW)} {...ls} />
+        {/* Center marks on the baselines */}
+        <line {...lp(offX, halfW, offX + Math.max(0.5, 4 / scale), halfW)} {...ls} />
+        <line {...lp(offX + playL, halfW, offX + playL - Math.max(0.5, 4 / scale), halfW)} {...ls} />
 
-        {/* Net */}
-        <line
-          {...lp(netX, 0, netX, cW)}
-          stroke={colors.lines}
-          strokeWidth={Math.max(2, scale * 0.15)}
-          strokeDasharray={`${scale * 0.5} ${scale * 0.3}`}
-        />
-        {hasAcc('tennis-net') && (<>
-          <rect x={px(netX) - 3} y={oy - 12} width={6} height={12} fill="#6B7280" rx={2} />
-          <rect x={px(netX) - 3} y={oy + svgCH} width={6} height={12} fill="#6B7280" rx={2} />
-          <circle cx={px(netX)} cy={oy - 12} r={5} fill="#94A3B8" />
-          <circle cx={px(netX)} cy={oy + svgCH + 12} r={5} fill="#94A3B8" />
-          {accLabel(px(netX) + 14, py(cW / 2), 'Net', 'start')}
-        </>)}
+        {/* Net, out to posts 3 ft outside the doubles sidelines */}
+        {netLine(netX, Math.max(0, offY - 3), Math.min(cW, offY + playW + 3))}
+        {hasAcc('tennis-net') && netPosts(netX, Math.max(0, offY - 3), Math.min(cW, offY + playW + 3), 'Net')}
       </g>
     );
   };
 
   // ─── PICKLEBALL ───────────────────────────────────────────────────────────
   const renderPickleball = () => {
-    const playW = Math.min(cW, 20);
-    const playL = Math.min(cL, 44);
-    const offX  = (cL - playL) / 2;
-    const offY  = (cW - playW) / 2;
-    const nvz   = 7;
-    const netX  = playL / 2;
+    const { playL, playW, offX, offY, nvz } = pickleballLayout(cL, cW);
+    const netX = cL / 2;
 
     return (
       <g>
@@ -716,51 +715,29 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
 
-        {/* NVZ kitchen zones */}
-        <rect {...rp(offX,              offY, nvz,    playW)} fill={colors.kitchen ?? '#60A5FA'} opacity={0.5} />
-        <rect {...rp(offX + playL - nvz, offY, nvz,  playW)} fill={colors.kitchen ?? '#60A5FA'} opacity={0.5} />
+        {/* NVZ kitchen zones, 7 ft either side of the net */}
+        <rect {...rp(netX - nvz, offY, nvz * 2, playW)} fill={colors.kitchen ?? '#60A5FA'} opacity={0.5} />
 
         {/* Playing area boundary */}
         <rect {...rp(offX, offY, playL, playW)} fill="none" {...ls} />
-        {/* Center line */}
-        <line {...lp(offX, offY + playW / 2, offX + playL, offY + playW / 2)} {...ls} />
+        {/* Center lines, baseline to kitchen line */}
+        <line {...lp(offX, offY + playW / 2, netX - nvz, offY + playW / 2)} {...ls} />
+        <line {...lp(netX + nvz, offY + playW / 2, offX + playL, offY + playW / 2)} {...ls} />
         {/* NVZ lines */}
-        <line {...lp(offX + nvz,           offY, offX + nvz,           offY + playW)} {...ls} />
-        <line {...lp(offX + playL - nvz,   offY, offX + playL - nvz,   offY + playW)} {...ls} />
+        <line {...lp(netX - nvz, offY, netX - nvz, offY + playW)} {...ls} />
+        <line {...lp(netX + nvz, offY, netX + nvz, offY + playW)} {...ls} />
 
         {/* Net */}
-        <line
-          {...lp(offX + netX, offY, offX + netX, offY + playW)}
-          stroke={colors.lines}
-          strokeWidth={Math.max(2, scale * 0.18)}
-          strokeDasharray={`${scale * 0.4} ${scale * 0.25}`}
-        />
-        {hasAcc('pickleball-net') && (<>
-          <rect x={px(offX + netX) - 3} y={py(offY) - 12} width={6} height={12} fill="#6B7280" rx={2} />
-          <rect x={px(offX + netX) - 3} y={py(offY + playW)} width={6} height={12} fill="#6B7280" rx={2} />
-          <circle cx={px(offX + netX)} cy={py(offY) - 12} r={5} fill="#94A3B8" />
-          <circle cx={px(offX + netX)} cy={py(offY + playW) + 12} r={5} fill="#94A3B8" />
-          {accLabel(px(offX + netX) + 14, py(offY + playW / 2), 'Net', 'start')}
-        </>)}
+        {netLine(netX, offY, offY + playW, colors.lines, 0.18, [0.4, 0.25])}
+        {hasAcc('pickleball-net') && netPosts(netX, offY, offY + playW, 'Net')}
       </g>
     );
   };
 
   // ─── MULTI-SPORT ──────────────────────────────────────────────────────────
   const renderMultiSport = () => {
-    const keyW      = 16;
-    const keyLen    = 19;
-    const basketX   = 5.25;
-    const midY      = cW / 2;
-    const pklW      = 20;
-    const pklLen    = 44;
-    const pklY      = (cW - pklW) / 2;
-    const pklX1     = Math.max(2, (cL / 2 - pklLen) / 2);
-    const pklX2     = cL - pklLen - pklX1;
-    const r3pt      = 23.75;
-    const corner22  = 22;
-    const arcBreakX = basketX + Math.sqrt(r3pt * r3pt - corner22 * corner22);
-    const pklSty    = { stroke: '#FCD34D', strokeWidth: Math.max(1, scale * 0.06) };
+    const pkl    = multiSportPickleball(cL, cW);
+    const pklSty = { stroke: '#FCD34D', strokeWidth: Math.max(1, scale * 0.06) };
 
     return (
       <g>
@@ -768,104 +745,36 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
 
-        {/* Paint areas */}
-        <rect {...rp(0,        (cW - keyW) / 2, keyLen, keyW)} fill={colors.keyArea ?? '#1A3A6B'} opacity={0.5} />
-        <rect {...rp(cL - keyLen, (cW - keyW) / 2, keyLen, keyW)} fill={colors.keyArea ?? '#1A3A6B'} opacity={0.5} />
+        {basketballMarkings(colors.keyArea ?? '#1A3A6B', 0.5, cL < 60)}
 
-        {/* Boundary + center */}
-        <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
-        <line {...lp(cL / 2, 0, cL / 2, cW)} {...ls} />
-        <circle cx={px(cL / 2)} cy={py(midY)} r={6 * scale} fill="none" {...ls} />
-
-        {/* Key outlines */}
-        <rect {...rp(0,           (cW - keyW) / 2, keyLen, keyW)} fill="none" {...ls} />
-        <rect {...rp(cL - keyLen, (cW - keyW) / 2, keyLen, keyW)} fill="none" {...ls} />
-
-        {/* Free-throw circles */}
-        <circle cx={px(keyLen)}      cy={py(midY)} r={6 * scale} fill="none" {...ls} />
-        <circle cx={px(cL - keyLen)} cy={py(midY)} r={6 * scale} fill="none" {...ls} />
-
-        {/* Three-point: left end */}
-        <line {...lp(0, (cW - corner22 * 2) / 2, arcBreakX, (cW - corner22 * 2) / 2)} {...ls} />
-        <line {...lp(0, (cW + corner22 * 2) / 2, arcBreakX, (cW + corner22 * 2) / 2)} {...ls} />
-        <path fill="none" {...ls}
-          d={[
-            `M ${px(arcBreakX)} ${py((cW - corner22 * 2) / 2)}`,
-            `A ${r3pt * scale} ${r3pt * scale} 0 0 1`,
-            `${px(arcBreakX)} ${py((cW + corner22 * 2) / 2)}`,
-          ].join(' ')}
-        />
-
-        {/* Three-point: right end */}
-        <line {...lp(cL, (cW - corner22 * 2) / 2, cL - arcBreakX, (cW - corner22 * 2) / 2)} {...ls} />
-        <line {...lp(cL, (cW + corner22 * 2) / 2, cL - arcBreakX, (cW + corner22 * 2) / 2)} {...ls} />
-        <path fill="none" {...ls}
-          d={[
-            `M ${px(cL - arcBreakX)} ${py((cW - corner22 * 2) / 2)}`,
-            `A ${r3pt * scale} ${r3pt * scale} 0 0 0`,
-            `${px(cL - arcBreakX)} ${py((cW + corner22 * 2) / 2)}`,
-          ].join(' ')}
-        />
-
-        {/* Restricted area arcs */}
-        <path fill="none" {...ls}
-          d={`M ${px(basketX)} ${py(midY - 4)} A ${4 * scale} ${4 * scale} 0 0 1 ${px(basketX)} ${py(midY + 4)}`} />
-        <path fill="none" {...ls}
-          d={`M ${px(cL - basketX)} ${py(midY - 4)} A ${4 * scale} ${4 * scale} 0 0 0 ${px(cL - basketX)} ${py(midY + 4)}`} />
-
-        {/* Pickleball overlays (yellow) */}
-        {[pklX1, pklX2].map((bx, i) => (
-          <g key={`pkl-${i}`}>
-            <rect {...rp(bx, pklY, pklLen, pklW)} fill="none" {...pklSty} />
-            <line {...lp(bx, pklY + pklW / 2, bx + pklLen, pklY + pklW / 2)} {...pklSty} />
-            <line {...lp(bx + 7, pklY, bx + 7, pklY + pklW)} {...pklSty} />
-            <line {...lp(bx + pklLen - 7, pklY, bx + pklLen - 7, pklY + pklW)} {...pklSty} />
-            <line
-              {...lp(bx + pklLen / 2, pklY, bx + pklLen / 2, pklY + pklW)}
-              stroke="#FCD34D"
-              strokeWidth={Math.max(1.5, scale * 0.1)}
-              strokeDasharray={`${scale * 0.4} ${scale * 0.25}`}
-            />
-          </g>
-        ))}
-
-        {/* Hoops */}
-        {(hasAcc('basketball-hoop-single') || hasAcc('basketball-hoop-double')) && (<>
-          <rect x={px(basketX) - 8} y={py(midY) - 3} width={16} height={10} fill="white" opacity={0.85} rx={1} />
-          <circle cx={px(basketX)} cy={py(midY)} r={Math.max(4, 1.4 * scale)} fill="none" stroke="#F97316" strokeWidth={3} />
-          {accLabel(px(basketX), py(midY) - 10, 'Hoop')}
-        </>)}
-        {hasAcc('basketball-hoop-double') && (<>
-          <rect x={px(cL - basketX) - 8} y={py(midY) - 3} width={16} height={10} fill="white" opacity={0.85} rx={1} />
-          <circle cx={px(cL - basketX)} cy={py(midY)} r={Math.max(4, 1.4 * scale)} fill="none" stroke="#F97316" strokeWidth={3} />
-          {accLabel(px(cL - basketX), py(midY) - 10, 'Hoop')}
-        </>)}
+        {/* Pickleball overlays (yellow): kitchen lines 7 ft either side of each net */}
+        {pkl.xs.map((bx, i) => {
+          const nx = bx + pkl.len / 2;
+          const cy = pkl.y + pkl.w / 2;
+          return (
+            <g key={`pkl-${i}`}>
+              <rect {...rp(bx, pkl.y, pkl.len, pkl.w)} fill="none" {...pklSty} />
+              <line {...lp(bx, cy, nx - pkl.nvz, cy)} {...pklSty} />
+              <line {...lp(nx + pkl.nvz, cy, bx + pkl.len, cy)} {...pklSty} />
+              <line {...lp(nx - pkl.nvz, pkl.y, nx - pkl.nvz, pkl.y + pkl.w)} {...pklSty} />
+              <line {...lp(nx + pkl.nvz, pkl.y, nx + pkl.nvz, pkl.y + pkl.w)} {...pklSty} />
+              {netLine(nx, pkl.y, pkl.y + pkl.w, '#FCD34D', 0.1, [0.4, 0.25])}
+            </g>
+          );
+        })}
 
         {/* Pickleball net posts */}
-        {hasAcc('pickleball-net') && [pklX1, pklX2].map((bx, i) => (
+        {hasAcc('pickleball-net') && pkl.xs.map((bx, i) => (
           <g key={`pkl-net-post-${i}`}>
-            <rect x={px(bx + pklLen / 2) - 3} y={py(pklY) - 10} width={6} height={10} fill="#6B7280" rx={2} />
-            <rect x={px(bx + pklLen / 2) - 3} y={py(pklY + pklW)} width={6} height={10} fill="#6B7280" rx={2} />
-            <circle cx={px(bx + pklLen / 2)} cy={py(pklY) - 10} r={4} fill="#94A3B8" />
-            <circle cx={px(bx + pklLen / 2)} cy={py(pklY + pklW) + 10} r={4} fill="#94A3B8" />
-            {i === 0 && accLabel(px(bx + pklLen / 2) + 12, py(pklY + pklW / 2), 'Pickleball Net', 'start')}
+            {netPosts(bx + pkl.len / 2, pkl.y, pkl.y + pkl.w, i === 0 ? 'Pickleball Net' : '', 10, 4)}
           </g>
         ))}
 
         {/* Tennis net at center */}
         {hasAcc('tennis-net') && (
           <>
-            <line
-              {...lp(cL / 2, 0, cL / 2, cW)}
-              stroke="white"
-              strokeWidth={Math.max(2.5, scale * 0.15)}
-              strokeDasharray={`${scale * 0.5} ${scale * 0.3}`}
-            />
-            <rect x={px(cL / 2) - 3} y={oy - 12} width={6} height={12} fill="#6B7280" rx={2} />
-            <rect x={px(cL / 2) - 3} y={oy + svgCH} width={6} height={12} fill="#6B7280" rx={2} />
-            <circle cx={px(cL / 2)} cy={oy - 12} r={5} fill="#94A3B8" />
-            <circle cx={px(cL / 2)} cy={oy + svgCH + 12} r={5} fill="#94A3B8" />
-            {accLabel(px(cL / 2) + 14, py(cW / 2), 'Tennis Net', 'start')}
+            {netLine(cL / 2, 0, cW, 'white')}
+            {netPosts(cL / 2, 0, cW, 'Tennis Net')}
           </>
         )}
       </g>
@@ -876,6 +785,8 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   const renderBocce = () => {
     const midX = cL / 2;
     const midY = cW / 2;
+    // 6 in side boards just outside the court
+    const railT = Math.max(4, scale * 0.5);
     return (
       <g>
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
@@ -892,9 +803,9 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         {/* Bocce side rails */}
         {hasAcc('bocce-side-rails') && (
           <g>
-            <line {...lp(0, 1, cL, 1)} stroke="#92400E" strokeWidth={4} />
-            <line {...lp(0, cW - 1, cL, cW - 1)} stroke="#92400E" strokeWidth={4} />
-            {accLabel(px(midX), py(cW - 1) + 14, 'Side Rails')}
+            <rect x={ox} y={oy - railT} width={svgCW} height={railT} fill="#92400E" />
+            <rect x={ox} y={oy + svgCH} width={svgCW} height={railT} fill="#92400E" />
+            {accLabel(px(midX), oy + svgCH + railT + 11, 'Side Rails')}
           </g>
         )}
       </g>
@@ -903,96 +814,89 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
 
   // ─── BADMINTON ────────────────────────────────────────────────────────────
   const renderBadminton = () => {
-    const isSingles = cW <= 17;
-    const singlesW  = 17;
-    const doublesW  = 20;
-    const sOff      = isSingles ? 0 : (cW - singlesW) / 2;
-    const svcLen    = (cL - 13) / 2;  // 6.5 ft short service line from net
-    const midX      = cL / 2;
-    const midY      = cW / 2;
+    const { playL, playW, offX, offY, doubles, singlesW, sOff, shortSvc, longSvc } = badmintonLayout(cL, cW);
+    const midX = cL / 2;
+    const midY = cW / 2;
+    const backL = offX, backR = offX + playL;
 
     return (
       <g>
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
         {/* Outer boundary (doubles) */}
-        <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
+        <rect {...rp(offX, offY, playL, playW)} fill="none" {...ls} />
         {/* Singles sidelines (only for doubles court) */}
-        {!isSingles && (
+        {doubles && (
           <>
-            <line {...lp(0, sOff, cL, sOff)} {...ls} />
-            <line {...lp(0, sOff + singlesW, cL, sOff + singlesW)} {...ls} />
+            <line {...lp(backL, sOff, backR, sOff)} {...ls} />
+            <line {...lp(backL, sOff + singlesW, backR, sOff + singlesW)} {...ls} />
           </>
         )}
-        {/* Service lines */}
-        <line {...lp(svcLen, isSingles ? 0 : sOff, svcLen, isSingles ? cW : sOff + singlesW)} {...ls} />
-        <line {...lp(cL - svcLen, isSingles ? 0 : sOff, cL - svcLen, isSingles ? cW : sOff + singlesW)} {...ls} />
-        {/* Long service lines for doubles */}
-        {!isSingles && (
+        {/* Short service lines, 6.5 ft from the net */}
+        <line {...lp(midX - shortSvc, offY, midX - shortSvc, offY + playW)} {...ls} />
+        <line {...lp(midX + shortSvc, offY, midX + shortSvc, offY + playW)} {...ls} />
+        {/* Long service lines for doubles, 2.5 ft inside the back boundary */}
+        {doubles && (
           <>
-            <line {...lp(cL * 0.83, 0, cL * 0.83, sOff)} {...ls} />
-            <line {...lp(cL * 0.83, sOff + singlesW, cL * 0.83, cW)} {...ls} />
-            <line {...lp(cL * 0.17, 0, cL * 0.17, sOff)} {...ls} />
-            <line {...lp(cL * 0.17, sOff + singlesW, cL * 0.17, cW)} {...ls} />
+            <line {...lp(backL + longSvc, offY, backL + longSvc, offY + playW)} {...ls} />
+            <line {...lp(backR - longSvc, offY, backR - longSvc, offY + playW)} {...ls} />
           </>
         )}
-        {/* Center line */}
-        <line {...lp(svcLen, midY, cL - svcLen, midY)} {...ls} />
+        {/* Center lines, short service line to back boundary */}
+        <line {...lp(backL, midY, midX - shortSvc, midY)} {...ls} />
+        <line {...lp(midX + shortSvc, midY, backR, midY)} {...ls} />
         {/* Net line */}
-        <line
-          {...lp(midX, 0, midX, cW)}
-          stroke={colors.lines}
-          strokeWidth={Math.max(2, scale * 0.15)}
-          strokeDasharray={`${scale * 0.5} ${scale * 0.3}`}
-        />
-        {/* Badminton net */}
-        {hasAcc('badminton-net') && (
-          <g>
-            <rect x={px(midX) - 3} y={oy - 12} width={6} height={12} fill="#6B7280" rx={2} />
-            <rect x={px(midX) - 3} y={oy + svgCH} width={6} height={12} fill="#6B7280" rx={2} />
-            <circle cx={px(midX)} cy={oy - 12} r={5} fill="#94A3B8" />
-            <circle cx={px(midX)} cy={oy + svgCH + 12} r={5} fill="#94A3B8" />
-            {accLabel(px(midX) + 14, py(midY), 'Net', 'start')}
-          </g>
-        )}
+        {netLine(midX, offY, offY + playW)}
+        {/* Badminton net: posts on the doubles sidelines */}
+        {hasAcc('badminton-net') && netPosts(midX, offY, offY + playW, 'Net')}
       </g>
     );
+  };
+
+  // Handball and futsal penalty areas: quarter circles of radius r centred on
+  // the goal posts (post1, post2 across the width), joined by a straight line
+  const dLine = (r: number, post1: number, post2: number, atRight: boolean) => {
+    const x0 = atRight ? cL : 0, xr = atRight ? cL - r : r, sweep = atRight ? 0 : 1;
+    return `M ${px(x0)} ${py(post1 - r)} A ${r * scale} ${r * scale} 0 0 ${sweep} ${px(xr)} ${py(post1)}`
+      + ` L ${px(xr)} ${py(post2)} A ${r * scale} ${r * scale} 0 0 ${sweep} ${px(x0)} ${py(post2 + r)}`;
   };
 
   // ─── FUTSAL ───────────────────────────────────────────────────────────────
   const renderFutsal = () => {
     const midX  = cL / 2;
     const midY  = cW / 2;
-    const penW  = 20; // penalty area width (centered)
-    const penLen = 13; // penalty area depth
-    const goalW = 10;
+    const { penR, centerR, goalW, postY } = futsalLayout(cL, cW);
     const goalLen = 2;
+    const spotR = Math.max(2, scale * 0.15);
 
     return (
       <g>
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
+        <g clipPath={clip}>
+          {/* Center line */}
+          <line {...lp(midX, 0, midX, cW)} {...ls} />
+          {/* Center circle (3 m) and kick-off mark */}
+          <circle cx={px(midX)} cy={py(midY)} r={centerR * scale} fill="none" {...ls} />
+          <circle cx={px(midX)} cy={py(midY)} r={spotR} fill={colors.lines} />
+          {/* Penalty areas (6 m) */}
+          <path fill="none" {...ls} d={dLine(penR, midY - postY, midY + postY, false)} />
+          <path fill="none" {...ls} d={dLine(penR, midY - postY, midY + postY, true)} />
+          {/* Goal mouths */}
+          <rect {...rp(0, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} />
+          <rect {...rp(cL - goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} />
+          {/* Penalty marks (6 m) */}
+          <circle cx={px(penR)} cy={py(midY)} r={spotR} fill={colors.lines} />
+          <circle cx={px(cL - penR)} cy={py(midY)} r={spotR} fill={colors.lines} />
+        </g>
         {/* Boundary */}
         <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
-        {/* Center line */}
-        <line {...lp(midX, 0, midX, cW)} {...ls} />
-        {/* Center circle */}
-        <circle cx={px(midX)} cy={py(midY)} r={6 * scale} fill="none" {...ls} />
-        {/* Penalty areas */}
-        <rect {...rp(0, (cW - penW) / 2, penLen, penW)} fill="none" {...ls} />
-        <rect {...rp(cL - penLen, (cW - penW) / 2, penLen, penW)} fill="none" {...ls} />
-        {/* Goal areas */}
-        <rect {...rp(0, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} />
-        <rect {...rp(cL - goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} />
-        {/* Penalty spots */}
-        <circle cx={px(6)} cy={py(midY)} r={Math.max(2, scale * 0.15)} fill={colors.lines} />
-        <circle cx={px(cL - 6)} cy={py(midY)} r={Math.max(2, scale * 0.15)} fill={colors.lines} />
         {/* Futsal goals */}
         {hasAcc('futsal-goals') && (
           <g>
             <rect {...rp(-goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
             <rect {...rp(cL, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
-            {accLabel(px(midX), py(midY) - 6 * scale - 10, 'Goals')}
+            {accLabel(px(goalLen) + 4, py(midY + goalW / 2) + 12, 'Goals', 'start')}
           </g>
         )}
       </g>
@@ -1001,52 +905,60 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
 
   // ─── INLINE HOCKEY ────────────────────────────────────────────────────────
   const renderInlineHockey = () => {
-    const midX      = cL / 2;
-    const midY      = cW / 2;
-    const goalLineX = 11; // 11 ft from each end
-    const goalW     = 6;
-    const faceOffR  = 15;
-    const cornerR   = Math.min(cW, 28) * 0.5;
+    const midX = cL / 2;
+    const midY = cW / 2;
+    const { goalLineX, blueX, goalW, creaseK: ck, centerR, spotX, spotY } = hockeyLayout(cL, cW);
+    const goalD = Math.min(4, goalLineX);
+    const dotR  = Math.max(2, scale * 0.2);
+    // Crease: 4.5 ft straight out from the goal line at ±4 ft, closed by a 6 ft
+    // arc; smaller on a rink too small for it
+    const crease = (atRight: boolean) => {
+      const s = atRight ? -1 : 1, x0 = atRight ? cL - goalLineX : goalLineX;
+      const [hw, d, r] = [4 * ck, 4.5 * ck, 6 * ck];
+      return `M ${px(x0)} ${py(midY - hw)} L ${px(x0 + s * d)} ${py(midY - hw)}`
+        + ` A ${r * scale} ${r * scale} 0 0 ${atRight ? 0 : 1} ${px(x0 + s * d)} ${py(midY + hw)} L ${px(x0)} ${py(midY + hw)}`;
+    };
 
     return (
       <g>
-        <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
-        {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
+        <rect {...rp(0, 0, cL, cW)} fill={colors.surface} rx={rinkR * scale} />
+        {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} rx={rinkR * scale} />}
+        {/* Lines stop at the rounded boards */}
+        <g clipPath={clip}>
+          {/* Center line */}
+          <line {...lp(midX, 0, midX, cW)} stroke={colors.lines} strokeWidth={Math.max(2, scale * 0.12)} />
+          {/* Blue lines */}
+          <line {...lp(blueX, 0, blueX, cW)} stroke="#1E40AF" strokeWidth={Math.max(2, scale * 0.12)} />
+          <line {...lp(cL - blueX, 0, cL - blueX, cW)} stroke="#1E40AF" strokeWidth={Math.max(2, scale * 0.12)} />
+          {/* Goal lines */}
+          <line {...lp(goalLineX, 0, goalLineX, cW)} stroke="#EF4444" strokeWidth={Math.max(1.5, scale * 0.08)} />
+          <line {...lp(cL - goalLineX, 0, cL - goalLineX, cW)} stroke="#EF4444" strokeWidth={Math.max(1.5, scale * 0.08)} />
+          {/* Center circle */}
+          <circle cx={px(midX)} cy={py(midY)} r={centerR * scale} fill="none" {...ls} />
+          <circle cx={px(midX)} cy={py(midY)} r={dotR} fill={colors.lines} />
+          {/* End-zone face-off spots */}
+          {[spotX, cL - spotX].map((x) => [midY - spotY, midY + spotY].map((y) => (
+            <circle key={`${x}-${y}`} cx={px(x)} cy={py(y)} r={dotR} fill={colors.lines} />
+          )))}
+          {/* Goal creases */}
+          <path fill="none" stroke="#60A5FA" strokeWidth={Math.max(1.5, scale * 0.08)} d={crease(false)} />
+          <path fill="none" stroke="#60A5FA" strokeWidth={Math.max(1.5, scale * 0.08)} d={crease(true)} />
+        </g>
         {/* Rink boundary with rounded corners */}
-        <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} rx={cornerR * scale} />
-        {/* Center line */}
-        <line {...lp(midX, 0, midX, cW)} stroke={colors.lines} strokeWidth={Math.max(2, scale * 0.12)} />
-        {/* Blue lines */}
-        <line {...lp(cL * 0.3, 0, cL * 0.3, cW)} stroke="#1E40AF" strokeWidth={Math.max(2, scale * 0.12)} />
-        <line {...lp(cL * 0.7, 0, cL * 0.7, cW)} stroke="#1E40AF" strokeWidth={Math.max(2, scale * 0.12)} />
-        {/* Goal lines */}
-        <line {...lp(goalLineX, 0, goalLineX, cW)} stroke="#EF4444" strokeWidth={Math.max(1.5, scale * 0.08)} />
-        <line {...lp(cL - goalLineX, 0, cL - goalLineX, cW)} stroke="#EF4444" strokeWidth={Math.max(1.5, scale * 0.08)} />
-        {/* Center circle */}
-        <circle cx={px(midX)} cy={py(midY)} r={faceOffR * scale * 0.5} fill="none" {...ls} />
-        {/* Face-off dots */}
-        <circle cx={px(cL * 0.22)} cy={py(midY - cW * 0.2)} r={Math.max(2, scale * 0.2)} fill={colors.lines} />
-        <circle cx={px(cL * 0.22)} cy={py(midY + cW * 0.2)} r={Math.max(2, scale * 0.2)} fill={colors.lines} />
-        <circle cx={px(cL * 0.78)} cy={py(midY - cW * 0.2)} r={Math.max(2, scale * 0.2)} fill={colors.lines} />
-        <circle cx={px(cL * 0.78)} cy={py(midY + cW * 0.2)} r={Math.max(2, scale * 0.2)} fill={colors.lines} />
-        {/* Crease arcs */}
-        <path fill="none" stroke="#60A5FA" strokeWidth={Math.max(1.5, scale * 0.08)}
-          d={`M ${px(goalLineX)} ${py(midY - goalW * 0.5)} A ${goalW * scale} ${goalW * scale} 0 0 1 ${px(goalLineX)} ${py(midY + goalW * 0.5)}`} />
-        <path fill="none" stroke="#60A5FA" strokeWidth={Math.max(1.5, scale * 0.08)}
-          d={`M ${px(cL - goalLineX)} ${py(midY - goalW * 0.5)} A ${goalW * scale} ${goalW * scale} 0 0 0 ${px(cL - goalLineX)} ${py(midY + goalW * 0.5)}`} />
-        {/* Hockey goals */}
+        <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} rx={rinkR * scale} />
+        {/* Hockey goals, behind the goal lines */}
         {hasAcc('hockey-goals') && (
           <g>
-            <rect {...rp(goalLineX - 4, (cW - goalW) / 2, 4, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
-            <rect {...rp(cL - goalLineX, (cW - goalW) / 2, 4, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
+            <rect {...rp(goalLineX - goalD, (cW - goalW) / 2, goalD, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
+            <rect {...rp(cL - goalLineX, (cW - goalW) / 2, goalD, goalW)} fill="none" stroke={colors.lines} strokeWidth={2} />
           </g>
         )}
-        {/* Dasher boards */}
+        {/* Dasher boards round the rink edge */}
         {hasAcc('dasher-boards') && (
           <rect
-            x={ox + 1 * scale} y={oy + 1 * scale}
-            width={svgCW - 2 * scale} height={svgCH - 2 * scale}
-            fill="none" stroke="#475569" strokeWidth={4} rx={cornerR * scale}
+            x={ox - 2} y={oy - 2}
+            width={svgCW + 4} height={svgCH + 4}
+            fill="none" stroke="#475569" strokeWidth={4} rx={rinkR * scale + 2}
           />
         )}
       </g>
@@ -1057,52 +969,40 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   const renderHandball = () => {
     const midX   = cL / 2;
     const midY   = cW / 2;
-    const goalW  = 10;
-    const goalAreaR = 19.7; // 6 m goal area line
-    const penaltyAreaR = 29.5; // 9 m free-throw line
     const goalLen = 2;
-    // Each line is two quarter circles centred on the goal posts, joined by a
-    // straight segment as wide as the goal (3 m)
-    const post1 = midY - 4.92, post2 = midY + 4.92;
-    const dLine = (r: number, atRight: boolean) => {
-      const x0 = atRight ? cL : 0, xr = atRight ? cL - r : r, sweep = atRight ? 0 : 1;
-      return `M ${px(x0)} ${py(post1 - r)} A ${r * scale} ${r * scale} 0 0 ${sweep} ${px(xr)} ${py(post1)}`
-        + ` L ${px(xr)} ${py(post2)} A ${r * scale} ${r * scale} 0 0 ${sweep} ${px(x0)} ${py(post2 + r)}`;
-    };
-    const courtClip = `hb-court-${uid}`;
+    const { goalAreaR, freeThrowR, penaltyX, centerR, goalW, postY } = handballLayout(cL, cW);
+    const post1 = midY - postY, post2 = midY + postY;
+    const thin = { stroke: colors.lines, strokeWidth: Math.max(1, scale * 0.07) };
 
     return (
       <g>
         <rect {...rp(0, 0, cL, cW)} fill={colors.surface} />
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
+        {/* Goal areas (6 m) and free-throw lines (9 m, dashed), trimmed at the sidelines */}
+        <g clipPath={clip}>
+          {/* Center line */}
+          <line {...lp(midX, 0, midX, cW)} {...ls} />
+          {/* Center circle */}
+          <circle cx={px(midX)} cy={py(midY)} r={centerR * scale} fill="none" {...ls} />
+          <path fill="none" {...ls} d={dLine(goalAreaR, post1, post2, false)} />
+          <path fill="none" {...ls} d={dLine(goalAreaR, post1, post2, true)} />
+          <path fill="none" {...thin} strokeDasharray={`${scale * 0.5} ${scale * 0.3}`} d={dLine(freeThrowR, post1, post2, false)} />
+          <path fill="none" {...thin} strokeDasharray={`${scale * 0.5} ${scale * 0.3}`} d={dLine(freeThrowR, post1, post2, true)} />
+          {/* 7 m penalty lines, 1 m long */}
+          <line {...lp(penaltyX, midY - 1.64, penaltyX, midY + 1.64)} {...ls} />
+          <line {...lp(cL - penaltyX, midY - 1.64, cL - penaltyX, midY + 1.64)} {...ls} />
+          {/* Goals */}
+          <rect {...rp(0, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1.5, scale * 0.1)} />
+          <rect {...rp(cL - goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1.5, scale * 0.1)} />
+        </g>
         {/* Boundary */}
         <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
-        {/* Center line */}
-        <line {...lp(midX, 0, midX, cW)} {...ls} />
-        {/* Center circle */}
-        <circle cx={px(midX)} cy={py(midY)} r={9.84 * scale} fill="none" {...ls} />
-        {/* Goal areas (6 m) and free-throw lines (9 m, dashed), trimmed at the sidelines */}
-        <clipPath id={courtClip}><rect {...rp(0, 0, cL, cW)} /></clipPath>
-        <g clipPath={`url(#${courtClip})`}>
-          <path fill="none" {...ls} d={dLine(goalAreaR, false)} />
-          <path fill="none" {...ls} d={dLine(goalAreaR, true)} />
-          <path fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} strokeDasharray={`${scale * 0.5} ${scale * 0.3}`}
-            d={dLine(penaltyAreaR, false)} />
-          <path fill="none" stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.07)} strokeDasharray={`${scale * 0.5} ${scale * 0.3}`}
-            d={dLine(penaltyAreaR, true)} />
-        </g>
-        {/* Penalty spots */}
-        <circle cx={px(22.97)} cy={py(midY)} r={Math.max(2, scale * 0.15)} fill={colors.lines} />
-        <circle cx={px(cL - 22.97)} cy={py(midY)} r={Math.max(2, scale * 0.15)} fill={colors.lines} />
-        {/* Goals */}
-        <rect {...rp(0, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1.5, scale * 0.1)} />
-        <rect {...rp(cL - goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="none" stroke={colors.lines} strokeWidth={Math.max(1.5, scale * 0.1)} />
         {/* Handball goals accessory */}
         {hasAcc('handball-goals') && (
           <g>
             <rect {...rp(-goalLen, (cW - goalW) / 2, goalLen, goalW)} fill="rgba(255,255,255,0.15)" stroke={colors.lines} strokeWidth={2} />
             <rect {...rp(cL, (cW - goalW) / 2, goalLen, goalW)} fill="rgba(255,255,255,0.15)" stroke={colors.lines} strokeWidth={2} />
-            {accLabel(px(midX), py(midY) - 9.84 * scale - 10, 'Goals')}
+            {accLabel(px(goalLen) + 4, py(midY + goalW / 2) + 12, 'Goals', 'start')}
           </g>
         )}
       </g>
@@ -1112,8 +1012,7 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   // ─── VOLLEYBALL ───────────────────────────────────────────────────────────
   const renderVolleyball = () => {
     const midX   = cL / 2;
-    const midY   = cW / 2;
-    const attackLine = 10; // 3m attack line from center
+    const attackLine = attackLineDist(cL); // 3m attack line from center
 
     return (
       <g>
@@ -1122,25 +1021,12 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         {/* Boundary */}
         <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
         {/* Center (net) line */}
-        <line
-          {...lp(midX, 0, midX, cW)}
-          stroke={colors.lines}
-          strokeWidth={Math.max(2, scale * 0.18)}
-          strokeDasharray={`${scale * 0.4} ${scale * 0.25}`}
-        />
+        {netLine(midX, 0, cW, colors.lines, 0.18, [0.4, 0.25])}
         {/* Attack lines */}
         <line {...lp(midX - attackLine, 0, midX - attackLine, cW)} {...ls} />
         <line {...lp(midX + attackLine, 0, midX + attackLine, cW)} {...ls} />
-        {/* Volleyball net posts & net */}
-        {hasAcc('volleyball-net') && (
-          <g>
-            <rect x={px(midX) - 3} y={oy - 12} width={6} height={12} fill="#6B7280" rx={2} />
-            <rect x={px(midX) - 3} y={oy + svgCH} width={6} height={12} fill="#6B7280" rx={2} />
-            <circle cx={px(midX)} cy={oy - 12} r={5} fill="#94A3B8" />
-            <circle cx={px(midX)} cy={oy + svgCH + 12} r={5} fill="#94A3B8" />
-            {accLabel(px(midX) + 14, py(midY), 'Net', 'start')}
-          </g>
-        )}
+        {/* Volleyball net posts, 3 ft outside the sidelines */}
+        {hasAcc('volleyball-net') && netPosts(midX, 0, cW, 'Net')}
       </g>
     );
   };
@@ -1148,6 +1034,27 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
   // ─── SHUFFLEBOARD ─────────────────────────────────────────────────────────
   const renderShuffleboard = () => {
     const midX = cL / 2;
+    const k = shuffleboardScale(cL);
+    const [a, b, c] = [5 * k, 8 * k, 12 * k];
+    const dead = 5 * k;
+    const mid = cW / 2;
+    // Scoring triangle at one end; atRight mirrors it
+    const triangle = (atRight: boolean) => {
+      const X = (x: number) => (atRight ? cL - x : x);
+      return (
+        <g key={`tri-${atRight}`}>
+          <line {...lp(X(0), 0, X(a), mid)} {...ls} />
+          <line {...lp(X(0), cW, X(a), mid)} {...ls} />
+          <line {...lp(X(a), 0, X(a), cW)} {...ls} />
+          <line {...lp(X(a), 0, X(b), mid)} {...ls} />
+          <line {...lp(X(a), cW, X(b), mid)} {...ls} />
+          <line {...lp(X(b), 0, X(b), cW)} {...ls} />
+          <line {...lp(X(b), 0, X(c), mid)} {...ls} />
+          <line {...lp(X(b), cW, X(c), mid)} {...ls} />
+          <line {...lp(X(c), 0, X(c), cW)} {...ls} />
+        </g>
+      );
+    };
 
     return (
       <g>
@@ -1155,30 +1062,13 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
         {surfaceFinish !== 'smooth' && <rect {...rp(0, 0, cL, cW)} fill={`url(#${finishId})`} />}
         {/* Boundary */}
         <rect {...rp(0, 0, cL, cW)} fill="none" {...ls} />
-        {/* Scoring triangles — left end */}
-        <line {...lp(0, 0, 5, cW / 2)} {...ls} />
-        <line {...lp(0, cW, 5, cW / 2)} {...ls} />
-        <line {...lp(5, 0, 5, cW)} {...ls} />
-        <line {...lp(5, 0, 8, cW / 2)} {...ls} />
-        <line {...lp(5, cW, 8, cW / 2)} {...ls} />
-        <line {...lp(8, 0, 8, cW)} {...ls} />
-        <line {...lp(8, 0, 12, cW / 2)} {...ls} />
-        <line {...lp(8, cW, 12, cW / 2)} {...ls} />
-        <line {...lp(12, 0, 12, cW)} {...ls} />
-        {/* Scoring triangles — right end (mirror) */}
-        <line {...lp(cL, 0, cL - 5, cW / 2)} {...ls} />
-        <line {...lp(cL, cW, cL - 5, cW / 2)} {...ls} />
-        <line {...lp(cL - 5, 0, cL - 5, cW)} {...ls} />
-        <line {...lp(cL - 5, 0, cL - 8, cW / 2)} {...ls} />
-        <line {...lp(cL - 5, cW, cL - 8, cW / 2)} {...ls} />
-        <line {...lp(cL - 8, 0, cL - 8, cW)} {...ls} />
-        <line {...lp(cL - 8, 0, cL - 12, cW / 2)} {...ls} />
-        <line {...lp(cL - 8, cW, cL - 12, cW / 2)} {...ls} />
-        <line {...lp(cL - 12, 0, cL - 12, cW)} {...ls} />
+        {/* Scoring triangles at each end */}
+        {triangle(false)}
+        {triangle(true)}
         {/* Dead zone in center */}
-        <rect {...rp(midX - 5, 0, 10, cW)} fill={colors.lines} opacity={0.12} />
-        <line {...lp(midX - 5, 0, midX - 5, cW)} stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.06)} strokeDasharray={`${scale * 0.3} ${scale * 0.2}`} />
-        <line {...lp(midX + 5, 0, midX + 5, cW)} stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.06)} strokeDasharray={`${scale * 0.3} ${scale * 0.2}`} />
+        <rect {...rp(midX - dead, 0, dead * 2, cW)} fill={colors.lines} opacity={0.12} />
+        <line {...lp(midX - dead, 0, midX - dead, cW)} stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.06)} strokeDasharray={`${scale * 0.3} ${scale * 0.2}`} />
+        <line {...lp(midX + dead, 0, midX + dead, cW)} stroke={colors.lines} strokeWidth={Math.max(1, scale * 0.06)} strokeDasharray={`${scale * 0.3} ${scale * 0.2}`} />
       </g>
     );
   };
@@ -1279,6 +1169,9 @@ export const CourtSVG = forwardRef<SVGSVGElement, Props>(function CourtSVG({ con
             <rect width="12" height="12" fill="none" stroke="rgba(0,0,0,0.08)" strokeWidth="0.5" />
           </pattern>
         )}
+        <clipPath id={courtClipId}>
+          <rect {...rp(0, 0, cL, cW)} rx={type === 'inline-hockey' ? rinkR * scale : 0} />
+        </clipPath>
         <clipPath id={revealId}>
           <rect x={ox - pad - 6} y={0} width={svgCW + (pad + 6) * 2} height={height}>
             {!hideHotspots && (

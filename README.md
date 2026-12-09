@@ -39,7 +39,15 @@ npm run render:og         # public/og-image.jpg
 | `CUSTOMER_CONFIRMATION` | no | Set to `off` to stop the "We received your design" email to customers |
 | `LEAD_WEBHOOK_URL` | no | HTTPS URL that receives each lead as JSON (for example a Zapier "Catch Hook" that adds a row to Google Sheets or a CRM) |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | no | Upstash / Vercel KV store for rate limits shared across server instances (`UPSTASH_REDIS_REST_URL` / `_TOKEN` also work). Without it, limits are per instance |
-| `SITE_URL` | no | Public address for link previews. Defaults to Vercel's production domain |
+| `SITE_URL` | no | Public address, e.g. `https://design.mbsportsbuilders.com`. Used for link previews, canonical links and the sitemap. Defaults to Vercel's production domain |
+
+## Search landing pages
+
+Each sport has a static landing page (e.g. `/pickleball-court-designer`) plus a hub at `/court-designs`, built at build time from `src/seo/sportPages.ts` by `src/seo/pageHtml.ts` (see the `seo-pages` plugin in `vite.config.ts`). The build also writes `sitemap.xml` and `robots.txt`. Pages link into the builder with `?sport=<type>`, which opens it with that sport chosen. `vercel.json` sets `cleanUrls` so the pages are served without `.html`.
+
+Page pictures in `public/sports` are rendered by `npm run render:showcase`; re-run it after changing a page's `hero` design or the 3D look.
+
+After moving to a custom domain, set `SITE_URL` to it, verify the domain in Google Search Console and submit `<SITE_URL>/sitemap.xml`.
 
 ## Keeping lists in sync
 

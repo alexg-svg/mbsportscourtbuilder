@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { Canvas, createRoot, extend, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import type { CourtConfig, CourtType } from '../../types/court';
-import { logoPlacement, logoBox } from '../../utils/courtData';
+import {
+  logoPlacement, logoBox, threePointLine, tennisLayout, pickleballLayout, multiSportPickleball,
+  badmintonLayout, attackLineDist, futsalLayout, handballLayout, hockeyLayout, shuffleboardScale,
+} from '../../utils/courtData';
 import {
   FinishContext, NightContext, SurfaceMaterial, LinePaintMaterial, ribbonGeometry, canvas, toTexture,
   Lawn, BackyardFence, LeafyTree, Shrub, SceneLighting, ShadowGroup, FOG_COLOR,
@@ -22,15 +25,27 @@ const LINE_Y = 0.026; // top of the painted lines
 const tx = (y: number, W: number) => (y - W / 2) * S;
 const tz = (x: number, L: number) => (x - L / 2) * S;
 
-function arcPts(
+// Arc points split into the runs that lie on the court, so markings that don't
+// fit a small custom court stop at its edge instead of spilling onto the border
+function arcRuns(
   cxFt: number, cyFt: number, r: number,
   a0: number, a1: number,
   L: number, W: number, n = 56,
-): [number, number, number][] {
-  return Array.from({ length: n + 1 }, (_, i) => {
+): [number, number, number][][] {
+  const runs: [number, number, number][][] = [];
+  let run: [number, number, number][] = [];
+  for (let i = 0; i <= n; i++) {
     const a = a0 + (a1 - a0) * (i / n);
-    return [tx(cyFt + r * Math.sin(a), W), LINE_Y, tz(cxFt + r * Math.cos(a), L)];
-  });
+    const x = cxFt + r * Math.cos(a), y = cyFt + r * Math.sin(a);
+    if (x > -0.01 && x < L + 0.01 && y > -0.01 && y < W + 0.01) {
+      run.push([tx(y, W), LINE_Y, tz(x, L)]);
+    } else {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 1) runs.push(run);
+  return runs;
 }
 
 // ─── Primitive building blocks ────────────────────────────────────────────────
@@ -53,6 +68,10 @@ function Seg({ x1, y1, x2, y2, L, W, color, lw = LINE_W }: {
   x1: number; y1: number; x2: number; y2: number;
   L: number; W: number; color: string; lw?: number;
 }) {
+  // Trim (straight, axis-aligned) lines to the court
+  if ((x1 < 0 && x2 < 0) || (x1 > L && x2 > L) || (y1 < 0 && y2 < 0) || (y1 > W && y2 > W)) return null;
+  const cx = (v: number) => Math.min(L, Math.max(0, v)), cy = (v: number) => Math.min(W, Math.max(0, v));
+  [x1, x2, y1, y2] = [cx(x1), cx(x2), cy(y1), cy(y2)];
   const dX3 = (y2 - y1) * S;
   const dZ3 = (x2 - x1) * S;
   const len = Math.sqrt(dX3 * dX3 + dZ3 * dZ3);
@@ -87,14 +106,34 @@ function ArcLine({ cxFt, cyFt, r, a0, a1, L, W, color, lw = LINE_W, n = 56 }: {
   cxFt: number; cyFt: number; r: number; a0: number; a1: number;
   L: number; W: number; color: string; lw?: number; n?: number;
 }) {
-  const geo = useMemo(
-    () => ribbonGeometry(arcPts(cxFt, cyFt, r, a0, a1, L, W, n), lw),
+  const geos = useMemo(
+    () => arcRuns(cxFt, cyFt, r, a0, a1, L, W, n).map((pts) => ribbonGeometry(pts, lw)),
     [cxFt, cyFt, r, a0, a1, L, W, n, lw],
   );
   return (
-    <mesh geometry={geo} receiveShadow>
-      <LinePaintMaterial color={color} />
-    </mesh>
+    <>
+      {geos.map((geo, i) => (
+        <mesh key={i} geometry={geo} receiveShadow>
+          <LinePaintMaterial color={color} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+// Handball and futsal areas: quarter circles of radius r round the goal posts
+// (p1, p2 across the width) on the goal line at gx, joined by a straight line
+function DArea({ gx, r, p1, p2, L, W, color }: {
+  gx: number; r: number; p1: number; p2: number; L: number; W: number; color: string;
+}) {
+  const left = gx === 0;
+  const xr = left ? r : L - r;
+  return (
+    <>
+      <ArcLine cxFt={gx} cyFt={p1} r={r} a0={left ? -Math.PI / 2 : Math.PI} a1={left ? 0 : Math.PI * 1.5} L={L} W={W} color={color} />
+      <Seg x1={xr} y1={p1} x2={xr} y2={p2} L={L} W={W} color={color} />
+      <ArcLine cxFt={gx} cyFt={p2} r={r} a0={left ? 0 : Math.PI / 2} a1={left ? Math.PI / 2 : Math.PI} L={L} W={W} color={color} />
+    </>
   );
 }
 
@@ -299,9 +338,8 @@ function CourtAccessories3D({ config, night }: { config: CourtConfig; night: boo
 // ─── Basketball ───────────────────────────────────────────────────────────────
 function BasketballCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const keyW = 16, keyLen = 19, bX = 5.25;
-  const r3 = 23.75, c22 = 22;
-  const arcBX = bX + Math.sqrt(r3 * r3 - c22 * c22);
+  const keyW = 16, keyLen = 19;
+  const { basketX: bX, r: r3, corner: c22, breakX: arcBX } = threePointLine(W);
   const ftY = W / 2;
   const lc = colors.lines;
   const kc = colors.keyArea ?? colors.border;
@@ -314,8 +352,8 @@ function BasketballCourt({ config }: { config: CourtConfig }) {
     <group>
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
-      <Slab x={0}        y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={kc} alpha={0.55} yOff={0.012} />
-      {!half && <Slab x={L - keyLen} y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={kc} alpha={0.55} yOff={0.012} />}
+      <Slab x={0}        y={Math.max(0, (W - keyW) / 2)} w={Math.min(keyLen, L)} h={Math.min(keyW, W)} L={L} W={W} color={kc} alpha={0.55} yOff={0.012} />
+      {!half && <Slab x={L - keyLen} y={Math.max(0, (W - keyW) / 2)} w={Math.min(keyLen, L)} h={Math.min(keyW, W)} L={L} W={W} color={kc} alpha={0.55} yOff={0.012} />}
       <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
       {!half && (
         <>
@@ -337,8 +375,17 @@ function BasketballCourt({ config }: { config: CourtConfig }) {
           <ArcLine cxFt={L - bX} cyFt={ftY} r={r3} a0={Math.PI + arcA} a1={Math.PI - arcA} L={L} W={W} color={lc} />
         </>
       )}
+      {/* Restricted areas: 4 ft arc, straight back to the backboard */}
       <ArcLine cxFt={bX} cyFt={ftY} r={4} a0={-Math.PI / 2} a1={Math.PI / 2} L={L} W={W} color={lc} />
-      {!half && <ArcLine cxFt={L - bX} cyFt={ftY} r={4} a0={Math.PI / 2} a1={Math.PI * 3 / 2} L={L} W={W} color={lc} />}
+      <Seg x1={4} y1={ftY - 4} x2={bX} y2={ftY - 4} L={L} W={W} color={lc} />
+      <Seg x1={4} y1={ftY + 4} x2={bX} y2={ftY + 4} L={L} W={W} color={lc} />
+      {!half && (
+        <>
+          <ArcLine cxFt={L - bX} cyFt={ftY} r={4} a0={Math.PI / 2} a1={Math.PI * 3 / 2} L={L} W={W} color={lc} />
+          <Seg x1={L - 4} y1={ftY - 4} x2={L - bX} y2={ftY - 4} L={L} W={W} color={lc} />
+          <Seg x1={L - 4} y1={ftY + 4} x2={L - bX} y2={ftY + 4} L={L} W={W} color={lc} />
+        </>
+      )}
       {(acc.includes('basketball-hoop-single') || acc.includes('basketball-hoop-double')) && (
         <BasketballGoal position={[tx(ftY, W), 0, tz(bX - 1.25, L)]} />
       )}
@@ -352,8 +399,8 @@ function BasketballCourt({ config }: { config: CourtConfig }) {
 // ─── Tennis ───────────────────────────────────────────────────────────────────
 function TennisCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const singW = 27, sOff = (W - singW) / 2;
-  const svcLen = (L - 42) / 2;
+  const { playL, playW, offX, offY, singlesW: singW, sOff, svc } = tennisLayout(L, W);
+  const netX = L / 2;
   const lc = colors.lines;
   const sbc = colors.serviceBox ?? colors.surface;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
@@ -363,20 +410,23 @@ function TennisCourt({ config }: { config: CourtConfig }) {
     <group>
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
-      {/* Service box tints */}
-      <Slab x={0}          y={sOff}             w={svcLen} h={singW / 2} L={L} W={W} color={sbc} alpha={0.8}  yOff={0.012} />
-      <Slab x={0}          y={sOff + singW / 2} w={svcLen} h={singW / 2} L={L} W={W} color={sbc} alpha={0.65} yOff={0.012} />
-      <Slab x={L - svcLen} y={sOff}             w={svcLen} h={singW / 2} L={L} W={W} color={sbc} alpha={0.65} yOff={0.012} />
-      <Slab x={L - svcLen} y={sOff + singW / 2} w={svcLen} h={singW / 2} L={L} W={W} color={sbc} alpha={0.8}  yOff={0.012} />
+      {/* Service box tints (between the service lines and the net) */}
+      <Slab x={netX - svc} y={sOff}             w={svc} h={singW / 2} L={L} W={W} color={sbc} alpha={0.8}  yOff={0.012} />
+      <Slab x={netX - svc} y={sOff + singW / 2} w={svc} h={singW / 2} L={L} W={W} color={sbc} alpha={0.65} yOff={0.012} />
+      <Slab x={netX}       y={sOff}             w={svc} h={singW / 2} L={L} W={W} color={sbc} alpha={0.65} yOff={0.012} />
+      <Slab x={netX}       y={sOff + singW / 2} w={svc} h={singW / 2} L={L} W={W} color={sbc} alpha={0.8}  yOff={0.012} />
       {/* Lines */}
-      <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
-      <Seg x1={0}        y1={sOff}         x2={L}        y2={sOff}         L={L} W={W} color={lc} />
-      <Seg x1={0}        y1={sOff + singW} x2={L}        y2={sOff + singW} L={L} W={W} color={lc} />
-      <Seg x1={svcLen}   y1={sOff}         x2={svcLen}   y2={sOff + singW} L={L} W={W} color={lc} />
-      <Seg x1={L - svcLen} y1={sOff}       x2={L - svcLen} y2={sOff + singW} L={L} W={W} color={lc} />
-      <Seg x1={svcLen}   y1={W / 2}        x2={L - svcLen} y2={W / 2}       L={L} W={W} color={lc} />
+      <Border x={offX} y={offY} w={playL} h={playW} L={L} W={W} color={lc} />
+      <Seg x1={offX}       y1={sOff}         x2={offX + playL} y2={sOff}         L={L} W={W} color={lc} />
+      <Seg x1={offX}       y1={sOff + singW} x2={offX + playL} y2={sOff + singW} L={L} W={W} color={lc} />
+      <Seg x1={netX - svc} y1={sOff}         x2={netX - svc}   y2={sOff + singW} L={L} W={W} color={lc} />
+      <Seg x1={netX + svc} y1={sOff}         x2={netX + svc}   y2={sOff + singW} L={L} W={W} color={lc} />
+      <Seg x1={netX - svc} y1={W / 2}        x2={netX + svc}   y2={W / 2}        L={L} W={W} color={lc} />
+      {/* Center marks */}
+      <Seg x1={offX}         y1={W / 2} x2={offX + 0.5}         y2={W / 2} L={L} W={W} color={lc} />
+      <Seg x1={offX + playL} y1={W / 2} x2={offX + playL - 0.5} y2={W / 2} L={L} W={W} color={lc} />
       {/* Net: 3.5 ft at the posts (3 ft outside the doubles lines), 3 ft at center */}
-      <SportNet position={[0, 0, tz(L / 2, L)]} width={(W + 6) * S} postH={0.35} centerH={0.3} centerStrap />
+      <SportNet position={[0, 0, tz(netX, L)]} width={(playW + 6) * S} postH={0.35} centerH={0.3} centerStrap />
     </group>
   );
 }
@@ -384,9 +434,8 @@ function TennisCourt({ config }: { config: CourtConfig }) {
 // ─── Pickleball ───────────────────────────────────────────────────────────────
 function PickleballCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const playW = Math.min(W, 20), playL = Math.min(L, 44);
-  const offX = (L - playL) / 2, offY = (W - playW) / 2;
-  const nvz = 7;
+  const { playL, playW, offX, offY, nvz } = pickleballLayout(L, W);
+  const netX = L / 2;
   const lc = colors.lines;
   const kc = colors.kitchen ?? '#60A5FA';
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
@@ -396,14 +445,14 @@ function PickleballCourt({ config }: { config: CourtConfig }) {
     <group>
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
-      {/* NVZ kitchen zones */}
-      <Slab x={offX}               y={offY} w={nvz} h={playW} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
-      <Slab x={offX + playL - nvz} y={offY} w={nvz} h={playW} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
-      {/* Lines */}
+      {/* NVZ kitchen zones, 7 ft either side of the net */}
+      <Slab x={netX - nvz} y={offY} w={nvz * 2} h={playW} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
+      {/* Lines: center lines run from the baselines to the kitchen lines */}
       <Border x={offX} y={offY} w={playL} h={playW} L={L} W={W} color={lc} />
-      <Seg x1={offX}             y1={offY + playW / 2} x2={offX + playL}     y2={offY + playW / 2} L={L} W={W} color={lc} />
-      <Seg x1={offX + nvz}       y1={offY}             x2={offX + nvz}       y2={offY + playW}     L={L} W={W} color={lc} />
-      <Seg x1={offX + playL - nvz} y1={offY}           x2={offX + playL - nvz} y2={offY + playW}   L={L} W={W} color={lc} />
+      <Seg x1={offX}       y1={offY + playW / 2} x2={netX - nvz}    y2={offY + playW / 2} L={L} W={W} color={lc} />
+      <Seg x1={netX + nvz} y1={offY + playW / 2} x2={offX + playL}  y2={offY + playW / 2} L={L} W={W} color={lc} />
+      <Seg x1={netX - nvz} y1={offY}             x2={netX - nvz}    y2={offY + playW}     L={L} W={W} color={lc} />
+      <Seg x1={netX + nvz} y1={offY}             x2={netX + nvz}    y2={offY + playW}     L={L} W={W} color={lc} />
       {/* Net: 36 in at the posts, 34 in at center */}
       <SportNet position={[tx(offY + playW / 2, W), 0, tz(offX + playL / 2, L)]} width={(playW + 2) * S}
         postH={0.3} centerH={0.283} postR={0.01} />
@@ -414,15 +463,14 @@ function PickleballCourt({ config }: { config: CourtConfig }) {
 // ─── Multi-Sport ──────────────────────────────────────────────────────────────
 function MultiSportCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const keyW = 16, keyLen = 19, bX = 5.25;
+  const keyW = 16, keyLen = 19;
   const midY = W / 2;
-  const r3 = 23.75, c22 = 22;
-  const arcBX = bX + Math.sqrt(r3 * r3 - c22 * c22);
+  const { basketX: bX, r: r3, corner: c22, breakX: arcBX } = threePointLine(W);
   const arcA = Math.atan2(c22, arcBX - bX);
-  const pklW = 20, pklLen = 44, pklY = (W - pklW) / 2;
-  // Position pickleball courts symmetrically, each centered in their half
-  const pklX1 = Math.max(2, (L / 2 - pklLen) / 2);
-  const pklX2 = L - pklLen - pklX1;
+  // Pickleball courts: one centered in each half, or one in the middle of a short court
+  const { xs: pklXs, len: pklLen, w: pklW, y: pklY, nvz } = multiSportPickleball(L, W);
+  const half = L < 60;
+  const keyY = Math.max(0, (W - keyW) / 2), keyH = Math.min(keyW, W);
   const lc = colors.lines;
   const kc = colors.keyArea ?? '#1A3A6B';
   const pkl = '#FCD34D';
@@ -434,46 +482,62 @@ function MultiSportCourt({ config }: { config: CourtConfig }) {
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
       {/* Paint zones */}
-      <Slab x={0}          y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
-      <Slab x={L - keyLen} y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
-      {/* Basketball lines */}
+      <Slab x={0} y={keyY} w={Math.min(keyLen, L)} h={keyH} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />
+      {!half && <Slab x={L - keyLen} y={keyY} w={keyLen} h={keyH} L={L} W={W} color={kc} alpha={0.5} yOff={0.012} />}
+      {/* Basketball lines (one end only on a half court) */}
       <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
-      <Seg x1={L / 2} y1={0} x2={L / 2} y2={W} L={L} W={W} color={lc} />
-      <ArcLine cxFt={L / 2} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
-      <Border x={0}          y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={lc} />
-      <Border x={L - keyLen} y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={lc} />
+      {!half && (
+        <>
+          <Seg x1={L / 2} y1={0} x2={L / 2} y2={W} L={L} W={W} color={lc} />
+          <ArcLine cxFt={L / 2} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+        </>
+      )}
+      <Border x={0} y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={lc} />
+      {!half && <Border x={L - keyLen} y={(W - keyW) / 2} w={keyLen} h={keyW} L={L} W={W} color={lc} />}
       {/* Free-throw circles */}
-      <ArcLine cxFt={keyLen}     cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
-      <ArcLine cxFt={L - keyLen} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+      <ArcLine cxFt={keyLen} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+      {!half && <ArcLine cxFt={L - keyLen} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />}
       {/* Three-point lines */}
-      <Seg x1={0} y1={(W - c22 * 2) / 2} x2={arcBX}     y2={(W - c22 * 2) / 2} L={L} W={W} color={lc} />
-      <Seg x1={0} y1={(W + c22 * 2) / 2} x2={arcBX}     y2={(W + c22 * 2) / 2} L={L} W={W} color={lc} />
-      <Seg x1={L} y1={(W - c22 * 2) / 2} x2={L - arcBX} y2={(W - c22 * 2) / 2} L={L} W={W} color={lc} />
-      <Seg x1={L} y1={(W + c22 * 2) / 2} x2={L - arcBX} y2={(W + c22 * 2) / 2} L={L} W={W} color={lc} />
-      <ArcLine cxFt={bX}     cyFt={midY} r={r3} a0={-arcA}          a1={arcA}            L={L} W={W} color={lc} />
-      <ArcLine cxFt={L - bX} cyFt={midY} r={r3} a0={Math.PI + arcA} a1={Math.PI - arcA}  L={L} W={W} color={lc} />
-      {/* Restricted area arcs */}
-      <ArcLine cxFt={bX}     cyFt={midY} r={4} a0={-Math.PI / 2} a1={Math.PI / 2}     L={L} W={W} color={lc} />
-      <ArcLine cxFt={L - bX} cyFt={midY} r={4} a0={Math.PI / 2}  a1={Math.PI * 3 / 2} L={L} W={W} color={lc} />
-      {/* Pickleball overlays */}
-      {[pklX1, pklX2].map((bx, i) => (
-        <group key={i}>
-          <Border x={bx}           y={pklY} w={pklLen} h={pklW} L={L} W={W} color={pkl} lw={0.04} />
-          <Seg x1={bx}             y1={pklY + pklW / 2} x2={bx + pklLen}     y2={pklY + pklW / 2} L={L} W={W} color={pkl} lw={0.04} />
-          <Seg x1={bx + 7}         y1={pklY}            x2={bx + 7}          y2={pklY + pklW}     L={L} W={W} color={pkl} lw={0.04} />
-          <Seg x1={bx + pklLen - 7} y1={pklY}           x2={bx + pklLen - 7} y2={pklY + pklW}     L={L} W={W} color={pkl} lw={0.04} />
-          <Seg x1={bx + pklLen / 2} y1={pklY}           x2={bx + pklLen / 2} y2={pklY + pklW}     L={L} W={W} color={pkl} lw={0.03} />
-        </group>
-      ))}
+      <Seg x1={0} y1={(W - c22 * 2) / 2} x2={arcBX} y2={(W - c22 * 2) / 2} L={L} W={W} color={lc} />
+      <Seg x1={0} y1={(W + c22 * 2) / 2} x2={arcBX} y2={(W + c22 * 2) / 2} L={L} W={W} color={lc} />
+      <ArcLine cxFt={bX} cyFt={midY} r={r3} a0={-arcA} a1={arcA} L={L} W={W} color={lc} />
+      {/* Restricted area: 4 ft arc, straight back to the backboard */}
+      <ArcLine cxFt={bX} cyFt={midY} r={4} a0={-Math.PI / 2} a1={Math.PI / 2} L={L} W={W} color={lc} />
+      <Seg x1={4} y1={midY - 4} x2={bX} y2={midY - 4} L={L} W={W} color={lc} />
+      <Seg x1={4} y1={midY + 4} x2={bX} y2={midY + 4} L={L} W={W} color={lc} />
+      {!half && (
+        <>
+          <Seg x1={L} y1={(W - c22 * 2) / 2} x2={L - arcBX} y2={(W - c22 * 2) / 2} L={L} W={W} color={lc} />
+          <Seg x1={L} y1={(W + c22 * 2) / 2} x2={L - arcBX} y2={(W + c22 * 2) / 2} L={L} W={W} color={lc} />
+          <ArcLine cxFt={L - bX} cyFt={midY} r={r3} a0={Math.PI + arcA} a1={Math.PI - arcA} L={L} W={W} color={lc} />
+          <ArcLine cxFt={L - bX} cyFt={midY} r={4} a0={Math.PI / 2} a1={Math.PI * 3 / 2} L={L} W={W} color={lc} />
+          <Seg x1={L - 4} y1={midY - 4} x2={L - bX} y2={midY - 4} L={L} W={W} color={lc} />
+          <Seg x1={L - 4} y1={midY + 4} x2={L - bX} y2={midY + 4} L={L} W={W} color={lc} />
+        </>
+      )}
+      {/* Pickleball overlays: kitchen lines 7 ft either side of each net */}
+      {pklXs.map((bx, i) => {
+        const nx = bx + pklLen / 2, cy = pklY + pklW / 2;
+        return (
+          <group key={i}>
+            <Border x={bx} y={pklY} w={pklLen} h={pklW} L={L} W={W} color={pkl} lw={0.04} />
+            <Seg x1={bx}       y1={cy}   x2={nx - nvz}     y2={cy}          L={L} W={W} color={pkl} lw={0.04} />
+            <Seg x1={nx + nvz} y1={cy}   x2={bx + pklLen}  y2={cy}          L={L} W={W} color={pkl} lw={0.04} />
+            <Seg x1={nx - nvz} y1={pklY} x2={nx - nvz}     y2={pklY + pklW} L={L} W={W} color={pkl} lw={0.04} />
+            <Seg x1={nx + nvz} y1={pklY} x2={nx + nvz}     y2={pklY + pklW} L={L} W={W} color={pkl} lw={0.04} />
+            <Seg x1={nx}       y1={pklY} x2={nx}           y2={pklY + pklW} L={L} W={W} color={pkl} lw={0.03} />
+          </group>
+        );
+      })}
       {/* Hoops */}
       {(acc.includes('basketball-hoop-single') || acc.includes('basketball-hoop-double')) && (
         <BasketballGoal position={[tx(midY, W), 0, tz(bX - 1.25, L)]} />
       )}
-      {acc.includes('basketball-hoop-double') && (
+      {acc.includes('basketball-hoop-double') && !half && (
         <BasketballGoal position={[tx(midY, W), 0, tz(L - bX + 1.25, L)]} rotationY={Math.PI} />
       )}
       {/* Pickleball nets */}
-      {acc.includes('pickleball-net') && [pklX1, pklX2].map((bx, i) => (
+      {acc.includes('pickleball-net') && pklXs.map((bx, i) => (
         <SportNet key={`pkl-net-${i}`} position={[tx(pklY + pklW / 2, W), 0, tz(bx + pklLen / 2, L)]}
           width={(pklW + 2) * S} postH={0.3} centerH={0.283} postR={0.01} />
       ))}
@@ -507,10 +571,8 @@ function BocceBallCourt({ config }: { config: CourtConfig }) {
 // ─── Badminton ────────────────────────────────────────────────────────────────
 function BadmintonCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const isSingles = W <= 17;
-  const singW = 17;
-  const sOff  = isSingles ? 0 : (W - singW) / 2;
-  const svcLen = (L - 13) / 2;
+  const { playL, playW, offX, offY, doubles, singlesW: singW, sOff, shortSvc, longSvc } = badmintonLayout(L, W);
+  const midX = L / 2;
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 6;
@@ -519,19 +581,23 @@ function BadmintonCourt({ config }: { config: CourtConfig }) {
     <group>
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
-      <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
-      {/* Singles sidelines for doubles court */}
-      {!isSingles && (
+      <Border x={offX} y={offY} w={playL} h={playW} L={L} W={W} color={lc} />
+      {/* Singles sidelines and long service lines for doubles (2.5 ft inside the back boundary) */}
+      {doubles && (
         <>
-          <Seg x1={0} y1={sOff} x2={L} y2={sOff} L={L} W={W} color={lc} />
-          <Seg x1={0} y1={sOff + singW} x2={L} y2={sOff + singW} L={L} W={W} color={lc} />
+          <Seg x1={offX} y1={sOff} x2={offX + playL} y2={sOff} L={L} W={W} color={lc} />
+          <Seg x1={offX} y1={sOff + singW} x2={offX + playL} y2={sOff + singW} L={L} W={W} color={lc} />
+          <Seg x1={offX + longSvc} y1={offY} x2={offX + longSvc} y2={offY + playW} L={L} W={W} color={lc} />
+          <Seg x1={offX + playL - longSvc} y1={offY} x2={offX + playL - longSvc} y2={offY + playW} L={L} W={W} color={lc} />
         </>
       )}
-      <Seg x1={svcLen} y1={isSingles ? 0 : sOff} x2={svcLen} y2={isSingles ? W : sOff + singW} L={L} W={W} color={lc} />
-      <Seg x1={L - svcLen} y1={isSingles ? 0 : sOff} x2={L - svcLen} y2={isSingles ? W : sOff + singW} L={L} W={W} color={lc} />
-      <Seg x1={svcLen} y1={W / 2} x2={L - svcLen} y2={W / 2} L={L} W={W} color={lc} />
+      {/* Short service lines 6.5 ft from the net; center lines from them to the back boundary */}
+      <Seg x1={midX - shortSvc} y1={offY} x2={midX - shortSvc} y2={offY + playW} L={L} W={W} color={lc} />
+      <Seg x1={midX + shortSvc} y1={offY} x2={midX + shortSvc} y2={offY + playW} L={L} W={W} color={lc} />
+      <Seg x1={offX} y1={W / 2} x2={midX - shortSvc} y2={W / 2} L={L} W={W} color={lc} />
+      <Seg x1={midX + shortSvc} y1={W / 2} x2={offX + playL} y2={W / 2} L={L} W={W} color={lc} />
       {/* Net: 5 ft 1 in at the posts, 5 ft at center, 2.5 ft deep */}
-      <SportNet position={[0, 0, tz(L / 2, L)]} width={W * S} postH={0.51} centerH={0.5} bottom={0.25} postR={0.01} />
+      <SportNet position={[0, 0, tz(midX, L)]} width={playW * S} postH={0.51} centerH={0.5} bottom={0.25} postR={0.01} />
     </group>
   );
 }
@@ -540,8 +606,8 @@ function BadmintonCourt({ config }: { config: CourtConfig }) {
 function FutsalCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
   const midY = W / 2;
-  const penW = 20, penLen = 13;
-  const goalW = 10, goalLen = 2;
+  const { penR, centerR, goalW, postY } = futsalLayout(L, W);
+  const goalLen = 2;
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 8;
@@ -552,16 +618,16 @@ function FutsalCourt({ config }: { config: CourtConfig }) {
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
       <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
       <Seg x1={L / 2} y1={0} x2={L / 2} y2={W} L={L} W={W} color={lc} />
-      <ArcLine cxFt={L / 2} cyFt={midY} r={6} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
-      <Border x={0} y={(W - penW) / 2} w={penLen} h={penW} L={L} W={W} color={lc} />
-      <Border x={L - penLen} y={(W - penW) / 2} w={penLen} h={penW} L={L} W={W} color={lc} />
+      <ArcLine cxFt={L / 2} cyFt={midY} r={centerR} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+      {/* 6 m penalty areas: quarter circles round each post, joined by a straight line */}
+      {[0, L].map((gx) => <DArea key={gx} gx={gx} r={penR} p1={midY - postY} p2={midY + postY} L={L} W={W} color={lc} />)}
       <Border x={0} y={(W - goalW) / 2} w={goalLen} h={goalW} L={L} W={W} color={lc} lw={0.04} />
       <Border x={L - goalLen} y={(W - goalW) / 2} w={goalLen} h={goalW} L={L} W={W} color={lc} lw={0.04} />
       {/* Futsal goals: 3 × 2 m on each goal line */}
       {acc.includes('futsal-goals') && (
         <>
-          <Goal position={[tx(midY, W), 0, tz(0, L)]} width={1.0} height={0.656} depth={0.3} />
-          <Goal position={[tx(midY, W), 0, tz(L, L)]} rotationY={Math.PI} width={1.0} height={0.656} depth={0.3} />
+          <Goal position={[tx(midY, W), 0, tz(0, L)]} width={goalW * S} height={0.656} depth={0.3} />
+          <Goal position={[tx(midY, W), 0, tz(L, L)]} rotationY={Math.PI} width={goalW * S} height={0.656} depth={0.3} />
         </>
       )}
     </group>
@@ -572,8 +638,8 @@ function FutsalCourt({ config }: { config: CourtConfig }) {
 function InlineHockeyCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
   const midY = W / 2;
-  const goalLineX = 11;
-  const goalW = 6, goalDepth = 4;
+  const { goalLineX, blueX, goalW, centerR } = hockeyLayout(L, W);
+  const goalDepth = Math.min(4, goalLineX);
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 8;
@@ -586,13 +652,13 @@ function InlineHockeyCourt({ config }: { config: CourtConfig }) {
       {/* Center line */}
       <Seg x1={L / 2} y1={0} x2={L / 2} y2={W} L={L} W={W} color={lc} lw={0.08} />
       {/* Blue lines */}
-      <Seg x1={L * 0.3} y1={0} x2={L * 0.3} y2={W} L={L} W={W} color="#1E40AF" lw={0.08} />
-      <Seg x1={L * 0.7} y1={0} x2={L * 0.7} y2={W} L={L} W={W} color="#1E40AF" lw={0.08} />
+      <Seg x1={blueX} y1={0} x2={blueX} y2={W} L={L} W={W} color="#1E40AF" lw={0.08} />
+      <Seg x1={L - blueX} y1={0} x2={L - blueX} y2={W} L={L} W={W} color="#1E40AF" lw={0.08} />
       {/* Goal lines */}
       <Seg x1={goalLineX} y1={0} x2={goalLineX} y2={W} L={L} W={W} color="#EF4444" lw={0.05} />
       <Seg x1={L - goalLineX} y1={0} x2={L - goalLineX} y2={W} L={L} W={W} color="#EF4444" lw={0.05} />
       {/* Center circle */}
-      <ArcLine cxFt={L / 2} cyFt={midY} r={8} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+      <ArcLine cxFt={L / 2} cyFt={midY} r={centerR} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
       {/* Hockey goals: 6 × 4 ft on the goal lines */}
       {acc.includes('hockey-goals') && (
         <>
@@ -611,7 +677,8 @@ function InlineHockeyCourt({ config }: { config: CourtConfig }) {
 function HandballCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
   const midY = W / 2;
-  const goalW = 10, goalLen = 2;
+  const { goalAreaR, penaltyX, centerR, goalW, postY } = handballLayout(L, W);
+  const goalLen = 2;
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 8;
@@ -622,27 +689,20 @@ function HandballCourt({ config }: { config: CourtConfig }) {
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
       <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
       <Seg x1={L / 2} y1={0} x2={L / 2} y2={W} L={L} W={W} color={lc} />
-      <ArcLine cxFt={L / 2} cyFt={midY} r={9.84} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
+      <ArcLine cxFt={L / 2} cyFt={midY} r={centerR} a0={0} a1={Math.PI * 2} L={L} W={W} color={lc} />
       {/* 6 m goal areas: quarter circles centred on each post, joined by a straight line */}
-      {[0, L].map((gx) => {
-        const r = 19.7, p1 = midY - 4.92, p2 = midY + 4.92, left = gx === 0;
-        const xr = left ? r : L - r;
-        return (
-          <group key={gx}>
-            <ArcLine cxFt={gx} cyFt={p1} r={r} a0={left ? -Math.PI / 2 : Math.PI} a1={left ? 0 : Math.PI * 1.5} L={L} W={W} color={lc} />
-            <Seg x1={xr} y1={p1} x2={xr} y2={p2} L={L} W={W} color={lc} />
-            <ArcLine cxFt={gx} cyFt={p2} r={r} a0={left ? 0 : Math.PI / 2} a1={left ? Math.PI / 2 : Math.PI} L={L} W={W} color={lc} />
-          </group>
-        );
-      })}
+      {[0, L].map((gx) => <DArea key={gx} gx={gx} r={goalAreaR} p1={midY - postY} p2={midY + postY} L={L} W={W} color={lc} />)}
+      {/* 7 m penalty lines */}
+      <Seg x1={penaltyX} y1={midY - 1.64} x2={penaltyX} y2={midY + 1.64} L={L} W={W} color={lc} />
+      <Seg x1={L - penaltyX} y1={midY - 1.64} x2={L - penaltyX} y2={midY + 1.64} L={L} W={W} color={lc} />
       {/* Goals on court */}
       <Border x={0} y={(W - goalW) / 2} w={goalLen} h={goalW} L={L} W={W} color={lc} lw={0.06} />
       <Border x={L - goalLen} y={(W - goalW) / 2} w={goalLen} h={goalW} L={L} W={W} color={lc} lw={0.06} />
       {/* Handball goals: 3 × 2 m with painted stripes */}
       {acc.includes('handball-goals') && (
         <>
-          <Goal position={[tx(midY, W), 0, tz(0, L)]} width={1.0} height={0.656} depth={0.3} stripes="#dc2626" />
-          <Goal position={[tx(midY, W), 0, tz(L, L)]} rotationY={Math.PI} width={1.0} height={0.656} depth={0.3} stripes="#dc2626" />
+          <Goal position={[tx(midY, W), 0, tz(0, L)]} width={goalW * S} height={0.656} depth={0.3} stripes="#dc2626" />
+          <Goal position={[tx(midY, W), 0, tz(L, L)]} rotationY={Math.PI} width={goalW * S} height={0.656} depth={0.3} stripes="#dc2626" />
         </>
       )}
     </group>
@@ -652,7 +712,7 @@ function HandballCourt({ config }: { config: CourtConfig }) {
 // ─── Volleyball ───────────────────────────────────────────────────────────────
 function VolleyballCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, selectedAccessories: acc, surfaceFinish } = config;
-  const attackLine = 10;
+  const attackLine = attackLineDist(L);
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 8;
@@ -676,6 +736,7 @@ function VolleyballCourt({ config }: { config: CourtConfig }) {
 // ─── Shuffleboard ─────────────────────────────────────────────────────────────
 function ShuffleboardCourt({ config }: { config: CourtConfig }) {
   const { dimensions: { length: L, width: W }, colors, surfaceFinish } = config;
+  const k = shuffleboardScale(L);
   const lc = colors.lines;
   const roughness = surfaceFinish === 'smooth' ? 0.25 : surfaceFinish === 'textured' ? 0.92 : 0.6;
   const pad = 4;
@@ -685,14 +746,14 @@ function ShuffleboardCourt({ config }: { config: CourtConfig }) {
       <Slab x={-pad} y={-pad} w={L + pad * 2} h={W + pad * 2} L={L} W={W} color={colors.border} alpha={1} yOff={0.005} />
       <Slab x={0} y={0} w={L} h={W} L={L} W={W} color={colors.surface} alpha={1} yOff={0.01} roughness={roughness} />
       <Border x={0} y={0} w={L} h={W} L={L} W={W} color={lc} />
-      <Seg x1={5} y1={0} x2={5} y2={W} L={L} W={W} color={lc} />
-      <Seg x1={8} y1={0} x2={8} y2={W} L={L} W={W} color={lc} />
-      <Seg x1={12} y1={0} x2={12} y2={W} L={L} W={W} color={lc} />
-      <Seg x1={L - 5} y1={0} x2={L - 5} y2={W} L={L} W={W} color={lc} />
-      <Seg x1={L - 8} y1={0} x2={L - 8} y2={W} L={L} W={W} color={lc} />
-      <Seg x1={L - 12} y1={0} x2={L - 12} y2={W} L={L} W={W} color={lc} />
+      {[5, 8, 12].map((d) => (
+        <React.Fragment key={d}>
+          <Seg x1={d * k} y1={0} x2={d * k} y2={W} L={L} W={W} color={lc} />
+          <Seg x1={L - d * k} y1={0} x2={L - d * k} y2={W} L={L} W={W} color={lc} />
+        </React.Fragment>
+      ))}
       {/* Dead zone */}
-      <Slab x={L / 2 - 5} y={0} w={10} h={W} L={L} W={W} color={lc} alpha={0.12} yOff={0.012} />
+      <Slab x={L / 2 - 5 * k} y={0} w={10 * k} h={W} L={L} W={W} color={lc} alpha={0.12} yOff={0.012} />
     </group>
   );
 }
@@ -723,11 +784,11 @@ function SportSpecificAccessories3D({ config }: { config: CourtConfig }) {
   // Bocce side rails
   if (config.type === 'bocce-ball' && acc.includes('bocce-side-rails')) {
     nodes.push(
-      <mesh key="bocce-rail-n" position={[tx(1, W), 0.015, 0]}>
+      <mesh key="bocce-rail-n" position={[tx(-0.75, W), 0.015, 0]}>
         <boxGeometry args={[0.15, 0.03, L * S]} />
         <meshStandardMaterial color="#92400E" roughness={0.85} />
       </mesh>,
-      <mesh key="bocce-rail-s" position={[tx(W - 1, W), 0.015, 0]}>
+      <mesh key="bocce-rail-s" position={[tx(W + 0.75, W), 0.015, 0]}>
         <boxGeometry args={[0.15, 0.03, L * S]} />
         <meshStandardMaterial color="#92400E" roughness={0.85} />
       </mesh>,

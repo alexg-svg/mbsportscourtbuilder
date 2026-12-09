@@ -45,6 +45,114 @@ export type LeadTimeline = keyof typeof LEAD_TIMELINE;
 export type LeadSite = keyof typeof LEAD_SITE;
 export type LeadSource = keyof typeof LEAD_SOURCE;
 
+// ─── Court markings ───────────────────────────────────────────────────────────
+// Line layouts shared by the 2D plan and the 3D view, in court feet (x along
+// the length from the left end, y across the width). Each uses the official
+// measurements on a full-size court and scales down on a smaller custom one,
+// so markings never cross each other.
+
+/**
+ * Basketball three-point line: 23.75 ft arc around the basket, joined to
+ * straight corner lines 22 ft either side of the basket. On a court too narrow
+ * for that the corner lines stay 3 ft inside the sidelines (as FIBA does) and
+ * the arc meets them further out.
+ */
+export function threePointLine(W: number) {
+  const basketX = 5.25, r = 23.75;
+  const corner = Math.min(22, Math.max(W / 2 - 3, W / 4));
+  return { basketX, r, corner, breakX: basketX + Math.sqrt(r * r - corner * corner) };
+}
+
+/** Tennis: the 78 × 36 ft doubles court centred in any run-off, 27 ft singles inside it. */
+export function tennisLayout(L: number, W: number) {
+  const playL = Math.min(L, 78), playW = Math.min(W, 36);
+  const offX = (L - playL) / 2, offY = (W - playW) / 2;
+  const singlesW = Math.min(27, playW);
+  // Service lines 21 ft from the net
+  const svc = 21 * (playL / 78);
+  return { playL, playW, offX, offY, singlesW, sOff: (W - singlesW) / 2, svc };
+}
+
+/** Pickleball: the 44 × 20 ft court centred in any clearance, 7 ft kitchen each side of the net. */
+export function pickleballLayout(L: number, W: number) {
+  const playL = Math.min(L, 44), playW = Math.min(W, 20);
+  return { playL, playW, offX: (L - playL) / 2, offY: (W - playW) / 2, nvz: 7 * (playL / 44) };
+}
+
+/** Pickleball courts painted over a multi-sport court: two on a full basketball court, else one centred. */
+export function multiSportPickleball(L: number, W: number) {
+  const len = L >= 92 ? 44 : Math.min(44, L - 4);
+  const x1 = Math.max(2, (L / 2 - len) / 2);
+  const xs = L >= 92 ? [x1, L - len - x1] : [(L - len) / 2];
+  const w = Math.min(20, Math.max(W - 4, W / 2));
+  return { xs, len, w, y: (W - w) / 2, nvz: 7 * (len / 44) };
+}
+
+/**
+ * Badminton: the 44 × 20 ft doubles court (17 ft singles) centred in any
+ * run-off. Short service lines 6.5 ft from the net; on a doubles court the
+ * long service line for doubles is 2.5 ft inside the back boundary.
+ */
+export function badmintonLayout(L: number, W: number) {
+  const playL = Math.min(L, 44), playW = Math.min(W, 20);
+  const singlesW = Math.min(17, playW);
+  const k = playL / 44;
+  return {
+    playL, playW, offX: (L - playL) / 2, offY: (W - playW) / 2,
+    doubles: playW > 17, singlesW, sOff: (W - singlesW) / 2, shortSvc: 6.5 * k, longSvc: 2.5 * k,
+  };
+}
+
+/** Volleyball attack lines: 10 ft (3 m) from the net, closer in on a short court. */
+export const attackLineDist = (L: number) => Math.min(10, L / 4);
+
+/**
+ * Futsal: penalty areas are quarter circles of 6 m (19.7 ft) round each goal
+ * post joined by a 3.16 m line, penalty mark at 6 m and a 3 m centre circle.
+ * Scaled down together on a court too short for them; the 10 ft goal
+ * narrows on a court under 30 ft wide.
+ */
+export function futsalLayout(L: number, W: number) {
+  const k = Math.min(1, L / 2 / 32.5);
+  return { k, penR: 19.7 * k, centerR: 9.84 * k, goalW: Math.min(10, W / 3), postY: Math.min(5.18, W / 6) };
+}
+
+/**
+ * Handball: 6 m goal-area line and dashed 9 m free-throw line (quarter circles
+ * round each goal post, joined by a 3 m line), 7 m penalty line and a 4 m
+ * diameter centre circle. Scaled down together on a court too short for them;
+ * the 10 ft goal narrows on a court under 30 ft wide.
+ */
+export function handballLayout(L: number, W: number) {
+  const k = Math.min(1, L / 2 / 38);
+  return {
+    k, goalAreaR: 19.7 * k, freeThrowR: 29.5 * k, penaltyX: 22.97 * k, centerR: 6.56 * k,
+    goalW: Math.min(10, W / 3), postY: Math.min(4.92, W / 6),
+  };
+}
+
+/**
+ * Inline hockey: goal lines 11 ft from the end boards, blue lines at 30% and
+ * 70% of the length, 15 ft centre circle, end-zone face-off spots 20 ft out
+ * from the goal line and 22 ft either side of centre, 6 ft goals with an 8 ft
+ * wide crease. Pulled in on small rinks.
+ */
+export function hockeyLayout(L: number, W: number) {
+  const goalLineX = Math.min(11, L * 0.1);
+  const blueX = L * 0.3;
+  return {
+    goalLineX, blueX,
+    goalW: Math.min(6, W / 3),
+    creaseK: Math.min(1, (blueX - goalLineX) / 9, W / 16),
+    centerR: Math.min(15, W * 0.2, L * 0.1),
+    spotX: goalLineX + Math.min(20, (blueX - goalLineX) * 0.6),
+    spotY: Math.min(22, W * 0.26),
+  };
+}
+
+/** Shuffleboard scoring lines (5, 8 and 12 ft from each end) and the 10 ft dead zone, shrunk on a short court. */
+export const shuffleboardScale = (L: number) => Math.min(1, L / 52);
+
 /**
  * Where the customer's logo is painted, in court feet (x along the length,
  * y across the width), and the largest side of its box. Net sports get it in
@@ -55,14 +163,20 @@ export function logoPlacement(type: CourtType, L: number, W: number): { x: numbe
   const mid = W / 2;
   switch (type) {
     case 'tennis': {
-      const back = Math.max((L - 42) / 2, 6);
-      return { x: back / 2, y: mid, size: Math.min(W * 0.35, back * 0.85) };
+      const t = tennisLayout(L, W);
+      const back = t.playL / 2 - t.svc;
+      return { x: t.offX + back / 2, y: mid, size: Math.min(t.playW * 0.35, back * 0.85) };
     }
     case 'pickleball': {
-      const playL = Math.min(L, 44), offX = (L - playL) / 2;
-      return { x: offX + 7.5, y: mid, size: Math.min(Math.min(W, 20) * 0.4, 12) };
+      const p = pickleballLayout(L, W);
+      const back = p.playL / 2 - p.nvz;
+      return { x: p.offX + back / 2, y: mid, size: Math.min(p.playW * 0.4, 12, back * 0.85) };
     }
-    case 'badminton': return { x: 7, y: mid, size: Math.min(W * 0.35, 10) };
+    case 'badminton': {
+      const b = badmintonLayout(L, W);
+      const back = b.playL / 2 - b.shortSvc;
+      return { x: b.offX + back / 2, y: mid, size: Math.min(b.playW * 0.35, 10, back * 0.85) };
+    }
     case 'volleyball': return { x: L / 2 - 20, y: mid, size: Math.min(W * 0.4, 16) };
     case 'basketball':
       return L < 60

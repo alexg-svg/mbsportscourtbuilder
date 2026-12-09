@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCESSORIES, COURT_LABELS, COURT_PRESETS, DEFAULT_COLORS, DIM_LIMITS, logoPlacement, logoBox,
+  threePointLine, tennisLayout, pickleballLayout, multiSportPickleball, badmintonLayout, attackLineDist,
+  handballLayout, futsalLayout, hockeyLayout,
 } from '../../src/utils/courtData';
 import type { CourtType } from '../../src/types/court';
 
@@ -38,6 +40,44 @@ describe('court catalog', () => {
         expect(at.y - box.h / 2, p.id).toBeGreaterThanOrEqual(0);
         expect(at.y + box.h / 2, p.id).toBeLessThanOrEqual(W);
       }
+    }
+  });
+});
+
+describe('court markings', () => {
+  const sizes = [[10, 4], [18, 20], [44, 20], [52, 26], [78, 36], [94, 50], [131, 66], [300, 150]];
+
+  it('uses the regulation measurements on full-size courts', () => {
+    expect(threePointLine(50).corner).toBe(22);
+    expect(tennisLayout(120, 60)).toMatchObject({ playL: 78, playW: 36, offX: 21, offY: 12, svc: 21 });
+    expect(pickleballLayout(60, 30)).toMatchObject({ offX: 8, nvz: 7 });
+    expect(badmintonLayout(44, 20)).toMatchObject({ shortSvc: 6.5, longSvc: 2.5, doubles: true });
+    expect(handballLayout(131, 66)).toMatchObject({ goalAreaR: 19.7, freeThrowR: 29.5 });
+    expect(futsalLayout(131, 66)).toMatchObject({ penR: 19.7, centerR: 9.84 });
+    expect(hockeyLayout(200, 85)).toMatchObject({ goalLineX: 11, centerR: 15 });
+  });
+
+  it('keeps markings on the court and clear of each other at any size', () => {
+    for (const [L, W] of sizes) {
+      expect(threePointLine(W).corner, `${L}x${W}`).toBeLessThan(W / 2);
+      const t = tennisLayout(L, W);
+      expect(t.svc).toBeLessThan(t.playL / 2);
+      const p = pickleballLayout(L, W);
+      expect(p.nvz).toBeLessThan(p.playL / 2);
+      const m = multiSportPickleball(L, W);
+      for (const x of m.xs) expect(x).toBeGreaterThanOrEqual(0);
+      expect(m.xs[m.xs.length - 1] + m.len).toBeLessThanOrEqual(L);
+      const b = badmintonLayout(L, W);
+      expect(b.shortSvc + b.longSvc).toBeLessThan(b.playL / 2);
+      expect(attackLineDist(L)).toBeLessThan(L / 2);
+      const h = handballLayout(L, W);
+      expect(h.freeThrowR + h.centerR).toBeLessThan(L / 2);
+      const f = futsalLayout(L, W);
+      expect(f.penR + f.centerR).toBeLessThan(L / 2);
+      const k = hockeyLayout(L, W);
+      expect(k.goalLineX).toBeLessThan(k.spotX);
+      expect(k.spotX).toBeLessThan(k.blueX);
+      expect(k.centerR).toBeLessThan(L / 2 - k.blueX);
     }
   });
 });

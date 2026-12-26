@@ -1,5 +1,5 @@
 import { ACCESSORIES, COURT_LABELS, COURT_PRESETS, FINISH_LABELS } from '../utils/courtData';
-import { HUB_SLUG, SPORT_PAGES, type SportPage } from './sportPages';
+import { HUB_SLUG, MAIN_SITE_PAGES, SPORT_PAGES, ownSportPages, sportHref, type SportPage } from './sportPages';
 
 // Builds the static landing pages, sitemap.xml and robots.txt at build time
 // (see the seo plugin in vite.config.ts). Pages are self-contained HTML with
@@ -173,7 +173,7 @@ ${p.faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></
 
 <h2>Other courts you can design</h2>
 <ul class="grid">
-  ${others.map((o) => `<li><a class="card" href="/${o.slug}"><img src="${heroImg(o)}" width="1200" height="750" alt="" loading="lazy" /><span>${esc(COURT_LABELS[o.type])}</span></a></li>`).join('\n  ')}
+  ${others.map((o) => `<li><a class="card" href="${sportHref(o)}"><img src="${heroImg(o)}" width="1200" height="750" alt="" loading="lazy" /><span>${esc(COURT_LABELS[o.type])}</span></a></li>`).join('\n  ')}
 </ul>`;
 
   const jsonLd: unknown[] = [
@@ -201,12 +201,12 @@ export function hubPageHtml(site: string): string {
 <a class="cta" href="/">Open the Court Builder</a>
 <h2>Court types</h2>
 <ul class="grid">
-  ${SPORT_PAGES.map((o) => `<li><a class="card" href="/${o.slug}"><img src="${heroImg(o)}" width="1200" height="750" alt="" loading="lazy" /><span>${esc(COURT_LABELS[o.type])}</span></a></li>`).join('\n  ')}
+  ${SPORT_PAGES.map((o) => `<li><a class="card" href="${sportHref(o)}"><img src="${heroImg(o)}" width="1200" height="750" alt="" loading="lazy" /><span>${esc(COURT_LABELS[o.type])}</span></a></li>`).join('\n  ')}
 </ul>`;
   const jsonLd: unknown[] = [
     {
       '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description, url: pageUrl(site, HUB_SLUG),
-      hasPart: SPORT_PAGES.map((o) => ({ '@type': 'WebPage', name: o.h1, url: pageUrl(site, o.slug) })),
+      hasPart: SPORT_PAGES.map((o) => ({ '@type': 'WebPage', name: o.h1, url: MAIN_SITE_PAGES[o.type] ?? pageUrl(site, o.slug) })),
       publisher: org(site),
     },
     breadcrumbs(site, [['Court types', HUB_SLUG]]),
@@ -229,7 +229,7 @@ export function builderJsonLd(site: string): string {
 }
 
 export function sitemapXml(site: string, lastmod: string): string {
-  const urls = [`${site}/`, pageUrl(site, HUB_SLUG), ...SPORT_PAGES.map((p) => pageUrl(site, p.slug))];
+  const urls = [`${site}/`, pageUrl(site, HUB_SLUG), ...ownSportPages().map((p) => pageUrl(site, p.slug))];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${esc(u)}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}

@@ -1,21 +1,84 @@
 {
   "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/basketball-court-designer",
+      "destination": "https://mbsportsbuilders.com/court-designer/basketball/",
+      "permanent": true
+    },
+    {
+      "source": "/basketball-court-designer.html",
+      "destination": "https://mbsportsbuilders.com/court-designer/basketball/",
+      "permanent": true
+    },
+    {
+      "source": "/pickleball-court-designer",
+      "destination": "https://mbsportsbuilders.com/court-designer/pickleball/",
+      "permanent": true
+    },
+    {
+      "source": "/pickleball-court-designer.html",
+      "destination": "https://mbsportsbuilders.com/court-designer/pickleball/",
+      "permanent": true
+    },
+    {
+      "source": "/tennis-court-designer",
+      "destination": "https://mbsportsbuilders.com/court-designer/tennis/",
+      "permanent": true
+    },
+    {
+      "source": "/tennis-court-designer.html",
+      "destination": "https://mbsportsbuilders.com/court-designer/tennis/",
+      "permanent": true
+    },
+    {
+      "source": "/multi-sport-court-designer",
+      "destination": "https://mbsportsbuilders.com/court-designer/multi-sport/",
+      "permanent": true
+    },
+    {
+      "source": "/multi-sport-court-designer.html",
+      "destination": "https://mbsportsbuilders.com/court-designer/multi-sport/",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
       ]
     },
     {
       "source": "/api/:path*",
       "headers": [
-        { "key": "Access-Control-Allow-Origin", "value": "https://mbsportsbuilders.com" },
-        { "key": "Access-Control-Allow-Methods", "value": "POST, OPTIONS" },
-        { "key": "Access-Control-Allow-Headers", "value": "Content-Type" }
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://mbsportsbuilders.com"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type"
+        }
       ]
     }
   ]

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COURT_LABELS } from '../../src/utils/courtData';
-import { HUB_SLUG, SPORT_PAGES } from '../../src/seo/sportPages';
+import { HUB_SLUG, MAIN_SITE_PAGES, SPORT_PAGES, ownSportPages } from '../../src/seo/sportPages';
 import { hubPageHtml, robotsTxt, sitemapXml, sportPageHtml } from '../../src/seo/pageHtml';
 
 const SITE = 'https://design.example.com';
@@ -35,14 +36,24 @@ describe('sport landing pages', () => {
     expect(html).not.toContain('rel="canonical"');
   });
 
-  it('hub page links to every sport page', () => {
+  it('hub page links to every sport page, on the main site where it owns the page', () => {
     const html = hubPageHtml(SITE);
-    for (const p of SPORT_PAGES) expect(html).toContain(`href="/${p.slug}"`);
+    for (const p of SPORT_PAGES) expect(html).toContain(`href="${MAIN_SITE_PAGES[p.type] ?? `/${p.slug}`}"`);
+    for (const url of Object.values(MAIN_SITE_PAGES)) expect(url).toMatch(/^https:\/\/mbsportsbuilders\.com\/court-designer\/[a-z-]+\/$/);
   });
 
-  it('sitemap lists the builder, hub and every sport page; robots points at it', () => {
+  it('main-site sports are redirected there and left out of this app', () => {
+    const redirects: { source: string; destination: string; permanent: boolean }[] = JSON.parse(readFileSync('vercel.json', 'utf8')).redirects;
+    for (const p of SPORT_PAGES.filter((s) => MAIN_SITE_PAGES[s.type])) {
+      expect(redirects).toContainEqual({ source: `/${p.slug}`, destination: MAIN_SITE_PAGES[p.type], permanent: true });
+      expect(ownSportPages()).not.toContain(p);
+    }
+  });
+
+  it('sitemap lists the builder, hub and this app\'s own sport pages; robots points at it', () => {
     const xml = sitemapXml(SITE, '2026-01-01');
-    expect(xml.match(/<url>/g)).toHaveLength(SPORT_PAGES.length + 2);
+    expect(xml.match(/<url>/g)).toHaveLength(ownSportPages().length + 2);
+    for (const p of SPORT_PAGES) expect(xml.includes(`${SITE}/${p.slug}<`)).toBe(!MAIN_SITE_PAGES[p.type]);
     expect(xml).toContain(`<loc>${SITE}/${HUB_SLUG}</loc>`);
     expect(robotsTxt(SITE)).toContain(`Sitemap: ${SITE}/sitemap.xml`);
     expect(robotsTxt('')).not.toContain('Sitemap');

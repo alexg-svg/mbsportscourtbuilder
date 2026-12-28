@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { builderJsonLd, hubPageHtml, robotsTxt, sitemapXml, sportPageHtml } from './src/seo/pageHtml'
-import { HUB_SLUG, SPORT_PAGES } from './src/seo/sportPages'
+import { HUB_SLUG, ownSportPages } from './src/seo/sportPages'
 
 // The public address, for link previews, canonical links and the sitemap.
 // Every build (previews included) points at the live domain so search
@@ -23,7 +23,7 @@ const siteUrlPlugin = (): Plugin => ({
 // serves them at /<slug>.
 const staticPages = (): Record<string, string> => ({
   [`${HUB_SLUG}.html`]: hubPageHtml(siteUrl),
-  ...Object.fromEntries(SPORT_PAGES.map((p) => [`${p.slug}.html`, sportPageHtml(p, siteUrl)])),
+  ...Object.fromEntries(ownSportPages().map((p) => [`${p.slug}.html`, sportPageHtml(p, siteUrl)])),
   'robots.txt': robotsTxt(siteUrl),
   ...(siteUrl ? { 'sitemap.xml': sitemapXml(siteUrl, new Date().toISOString().slice(0, 10)) } : {}),
 })

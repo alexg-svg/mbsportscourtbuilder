@@ -26,6 +26,25 @@ export interface SportPage {
 
 export const HUB_SLUG = 'court-designs';
 
+/**
+ * Sports whose search landing page lives on the main site, which owns the
+ * "<sport> court designer" keywords. Their pages here are not built; vercel.json
+ * redirects the old addresses there, and links in these pages go straight to them.
+ * The builder itself (/?sport=<type>) is unchanged.
+ */
+export const MAIN_SITE_PAGES: Partial<Record<CourtType, string>> = {
+  basketball: 'https://mbsportsbuilders.com/court-designer/basketball/',
+  pickleball: 'https://mbsportsbuilders.com/court-designer/pickleball/',
+  tennis: 'https://mbsportsbuilders.com/court-designer/tennis/',
+  'multi-sport': 'https://mbsportsbuilders.com/court-designer/multi-sport/',
+};
+
+/** Where a link to a sport's landing page should go. */
+export const sportHref = (p: SportPage) => MAIN_SITE_PAGES[p.type] ?? `/${p.slug}`;
+
+/** Landing pages this app builds and lists in its sitemap. */
+export const ownSportPages = (): SportPage[] => SPORT_PAGES.filter((p) => !MAIN_SITE_PAGES[p.type]);
+
 export const SPORT_PAGES: SportPage[] = [
   {
     type: 'basketball', slug: 'basketball-court-designer', noun: 'basketball court',
